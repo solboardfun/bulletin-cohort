@@ -1,0 +1,2870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SOLBOARD — Push your ads on-chain</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><linearGradient id='g' x1='50%25' y1='0%25' x2='50%25' y2='100%25'><stop offset='0' stop-color='%2314E5BE'/><stop offset='1' stop-color='%23A855F7'/></linearGradient></defs><rect width='100' height='100' rx='22' fill='%23000'/><circle cx='28' cy='65' r='13' fill='url(%23g)'/><circle cx='48' cy='58' r='19' fill='url(%23g)' opacity='.92'/><circle cx='73' cy='50' r='26' fill='url(%23g)' opacity='.9'/></svg>">
+<style>
+  :root {
+    --bg: #000000;
+    --surface: #0A0A0F;
+    --surface-2: #14141C;
+    --surface-3: #1E1E28;
+    --border: rgba(255,255,255,0.08);
+    --border-strong: rgba(255,255,255,0.16);
+    --text: #FFFFFF;
+    --text-dim: rgba(255,255,255,0.85);
+    --muted: rgba(255,255,255,0.55);
+    --teal: #14E5BE;
+    --purple: #A855F7;
+    --pink: #EC4899;
+    --gradient: linear-gradient(135deg, #14E5BE 0%, #5B89E6 50%, #A855F7 100%);
+    --gradient-soft: linear-gradient(135deg, rgba(20,229,190,0.18) 0%, rgba(168,85,247,0.18) 100%);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+    background: #000;
+    height: 100vh;
+    color: var(--text);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    position: relative;
+  }
+  /* Animated background — floating gradient orbs */
+  #bg-canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100vw; height: 100vh;
+    z-index: 0;
+    pointer-events: none;
+  }
+  /* Subtle dot grid overlay */
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: radial-gradient(circle, rgba(255,255,255,0.035) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+    z-index: 1;
+  }
+  header, main { position: relative; z-index: 2; }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 22px;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+    color: white;
+    height: 64px;
+    position: relative;
+    z-index: 10;
+  }
+  header::before {
+    content: '';
+    position: absolute;
+    bottom: -1px; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent 0%, rgba(20,229,190,0.4) 30%, rgba(168,85,247,0.4) 70%, transparent 100%);
+  }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .logo { width: 36px; height: 36px; flex-shrink: 0; }
+  .brand h1 {
+    font-size: 17px; font-weight: 800;
+    letter-spacing: -0.01em;
+    background: var(--gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .brand .tag {
+    background: rgba(20,229,190,0.16);
+    color: var(--teal);
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    margin-left: 2px;
+    border: 1px solid rgba(20,229,190,0.3);
+  }
+  .brand .tag.live { background: rgba(168,85,247,0.16); color: var(--purple); border-color: rgba(168,85,247,0.3); }
+  .sync-badge {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    padding: 3px 8px;
+    border-radius: 8px;
+    margin-left: 2px;
+    border: 1px solid;
+  }
+  .sync-badge.shared { background: rgba(20,229,190,0.14); color: var(--teal); border-color: rgba(20,229,190,0.4); }
+  .sync-badge.local  { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.55); border-color: var(--border); }
+  .sync-badge.error  { background: rgba(236,72,153,0.14); color: var(--pink); border-color: rgba(236,72,153,0.4); }
+  .sync-badge.live   { background: rgba(168,85,247,0.16); color: var(--purple); border-color: rgba(168,85,247,0.4); }
+  .controls { display: flex; align-items: center; gap: 10px; }
+  .social { display: flex; align-items: center; gap: 6px; padding-right: 4px; border-right: 1px solid var(--border); margin-right: 4px; }
+  .docs-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 13px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.1s;
+  }
+  .docs-btn:hover { border-color: var(--teal); color: var(--teal); }
+  .stage-btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: linear-gradient(135deg, rgba(255,107,53,0.18), rgba(220,31,255,0.18));
+    border: 1px solid rgba(255,107,53,0.4);
+    color: #FF8B59;
+    padding: 8px 13px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+    letter-spacing: 0.01em;
+  }
+  .stage-btn:hover { border-color: #FF6B35; color: #FFB08C; box-shadow: 0 0 14px rgba(255,107,53,0.4); }
+  .stage-btn .rec-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #FF3B30;
+    box-shadow: 0 0 8px #FF3B30, 0 0 16px rgba(255,59,48,0.6);
+    animation: pulse-strong 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse-strong {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.85); }
+  }
+  .balance-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--gradient-soft);
+    border: 1px solid rgba(20,229,190,0.3);
+    color: var(--text);
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    margin-right: 4px;
+  }
+  .balance-pill .lbl { color: var(--muted); font-weight: 600; font-family: inherit; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .buy-coin {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--gradient);
+    color: #000;
+    text-decoration: none;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    box-shadow: 0 0 24px rgba(168,85,247,0.35), 0 0 8px rgba(20,229,190,0.25);
+    transition: transform 0.1s, box-shadow 0.15s;
+  }
+  .buy-coin:hover { transform: translateY(-1px); box-shadow: 0 0 32px rgba(168,85,247,0.5), 0 0 12px rgba(20,229,190,0.35); }
+  .icon-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: white;
+    text-decoration: none;
+    border: 1px solid var(--border);
+    transition: all 0.1s;
+  }
+  .icon-link:hover { background: var(--surface-3); border-color: var(--teal); color: var(--teal); }
+  @media (max-width: 720px) {
+    .brand h1 { display: none; }
+    .buy-coin { padding: 7px 10px; }
+    .social { border-right: none; }
+  }
+  .mode-toggle {
+    display: flex;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px;
+  }
+  .mode-toggle button {
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    padding: 7px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 700;
+    transition: all 0.15s;
+    font-family: inherit;
+  }
+  .mode-toggle button.active {
+    background: var(--gradient);
+    color: #000;
+  }
+  .wallet-btn {
+    background: var(--gradient);
+    color: #000;
+    border: none;
+    padding: 9px 18px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-weight: 800;
+    font-size: 12px;
+    font-family: inherit;
+    transition: transform 0.1s;
+    letter-spacing: 0.01em;
+    box-shadow: 0 0 20px rgba(168,85,247,0.25);
+  }
+  .wallet-btn:hover { transform: translateY(-1px); }
+  .wallet-btn.connected {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    box-shadow: none;
+  }
+  main {
+    display: grid;
+    grid-template-columns: 280px 1fr 360px;
+    height: calc(100vh - 64px);
+  }
+  @media (max-width: 1180px) {
+    main { grid-template-columns: 1fr 340px; }
+    .chat-panel { display: none; }
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+    .side-panel { max-height: 45vh; }
+  }
+
+  /* === Chat panel === */
+  .chat-panel {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    z-index: 2;
+    position: relative;
+  }
+  .chat-header {
+    padding: 14px 18px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .chat-header h3 {
+    font-size: 13px; font-weight: 800; letter-spacing: -0.01em;
+    display: flex; align-items: center; gap: 8px;
+    color: var(--text);
+  }
+  .chat-header .live-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--teal); box-shadow: 0 0 8px var(--teal);
+    animation: pulse-strong 1.5s ease-in-out infinite;
+  }
+  .chat-header .count { font-size: 10px; color: var(--muted); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+  .chat-messages {
+    flex: 1; overflow-y: auto;
+    padding: 12px 14px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .chat-msg {
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.45;
+    padding: 8px 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    animation: msgIn 0.2s ease-out;
+  }
+  @keyframes msgIn { from { opacity: 0; transform: translateY(4px);} to { opacity: 1; transform: translateY(0);} }
+  .chat-msg.mine { border-color: rgba(20,229,190,0.35); background: linear-gradient(135deg, rgba(20,229,190,0.07), rgba(168,85,247,0.04)); }
+  .chat-msg .head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin-bottom: 3px;
+  }
+  .chat-msg .who { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 10px; font-weight: 800; color: var(--teal); }
+  .chat-msg.mine .who { color: var(--purple); }
+  .chat-msg .when { font-size: 9px; color: var(--muted); font-weight: 600; }
+  .chat-msg .body { word-wrap: break-word; }
+  .chat-empty { text-align: center; padding: 30px 16px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .chat-input-wrap {
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+  .chat-form { display: flex; gap: 6px; align-items: stretch; }
+  .chat-form textarea {
+    flex: 1;
+    background: var(--surface-3);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-family: inherit;
+    resize: none;
+    height: 36px;
+    line-height: 1.3;
+    transition: border 0.15s;
+  }
+  .chat-form textarea:focus { outline: none; border-color: var(--teal); }
+  .chat-form button {
+    background: var(--gradient);
+    color: #000;
+    border: none;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-weight: 800;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: transform 0.1s;
+  }
+  .chat-form button:hover { transform: translateY(-1px); }
+  .chat-form button:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .chat-locked {
+    text-align: center; padding: 14px 12px;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface-2);
+    border: 1px dashed var(--border-strong);
+    border-radius: 10px; line-height: 1.5;
+  }
+  .chat-locked b { color: var(--teal); }
+  .chat-meter { font-size: 10px; color: var(--muted); margin-top: 4px; text-align: right; }
+  .chat-meter.over { color: var(--pink); }
+
+  /* === Stage TV overlay === */
+  .stage-overlay {
+    position: fixed; inset: 0;
+    background: radial-gradient(ellipse at center, rgba(20,10,40,0.85) 0%, rgba(0,0,0,0.97) 90%);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    z-index: 150;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column;
+    animation: fadeIn 0.25s;
+    padding: 24px;
+    overflow-y: auto;
+  }
+  .stage-overlay .close-x {
+    position: absolute; top: 18px; right: 22px;
+    width: 38px; height: 38px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    cursor: pointer;
+    font-size: 16px;
+    font-family: inherit;
+    z-index: 5;
+  }
+  .stage-overlay .close-x:hover { border-color: var(--pink); color: var(--pink); }
+  .tv-frame {
+    width: min(720px, 86vw);
+    aspect-ratio: 16/10;
+    background: linear-gradient(180deg, #1a1820 0%, #050505 100%);
+    border-radius: 28px;
+    padding: 14px;
+    position: relative;
+    box-shadow: 0 40px 100px rgba(168,85,247,0.35), 0 0 0 1px rgba(255,255,255,0.06), inset 0 1px 0 rgba(255,255,255,0.08);
+  }
+  .tv-frame::before { content: ''; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: 50px; height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; }
+  .tv-frame::after { content: ''; position: absolute; inset: -22px; border-radius: 36px; background: radial-gradient(ellipse, rgba(255,107,53,0.2), transparent 70%); z-index: -1; filter: blur(24px); animation: tv-glow 4s infinite ease-in-out; }
+  @keyframes tv-glow { 0%,100% { opacity: 0.6; } 50% { opacity: 1; } }
+  .tv-screen {
+    width: 100%; height: 100%;
+    background: #050507;
+    border-radius: 14px;
+    overflow: hidden;
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+  .tv-screen::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(255,255,255,0.04) 0px, rgba(255,255,255,0.04) 1px, transparent 1px, transparent 3px); pointer-events: none; z-index: 3; }
+  .tv-screen::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 35%, rgba(0,0,0,0.65) 100%); pointer-events: none; z-index: 3; }
+  .tv-static-bg {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse at 30% 30%, rgba(20,229,190,0.45), transparent 50%),
+      radial-gradient(ellipse at 70% 60%, rgba(168,85,247,0.45), transparent 50%),
+      radial-gradient(ellipse at 50% 80%, rgba(236,72,153,0.32), transparent 60%);
+    filter: blur(40px);
+    animation: drift 8s infinite ease-in-out;
+  }
+  @keyframes drift { 0%,100% { transform: scale(1) translate(0,0); } 50% { transform: scale(1.15) translate(-4%, 2%); } }
+  #tv-noise { position: absolute; inset: 0; opacity: 0.18; mix-blend-mode: screen; pointer-events: none; z-index: 2; }
+  .tv-content { position: relative; z-index: 4; text-align: center; transition: transform 0.1s; }
+  .tv-soon {
+    font-size: clamp(64px, 12vw, 140px);
+    font-weight: 900;
+    letter-spacing: -0.05em;
+    background: linear-gradient(135deg, #14E5BE 0%, #FF6B35 50%, #A855F7 100%);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 40px rgba(255,107,53,0.5));
+    animation: soon-flicker 4s infinite;
+    line-height: 0.95;
+  }
+  @keyframes soon-flicker {
+    0%, 92%, 100% { opacity: 1; filter: drop-shadow(0 0 40px rgba(255,107,53,0.5)) blur(0); }
+    93%, 95% { opacity: 0.6; filter: drop-shadow(0 0 40px rgba(255,107,53,0.5)) blur(3px); }
+    94% { opacity: 0.85; }
+  }
+  .tv-caption { margin-top: 16px; color: rgba(255,255,255,0.85); font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; text-shadow: 0 0 20px rgba(0,0,0,0.8); }
+  .tv-rec { position: absolute; top: 14px; left: 16px; display: flex; align-items: center; gap: 6px; z-index: 4; color: #FFF; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-shadow: 0 0 8px rgba(0,0,0,0.8); }
+  .tv-rec .dot { width: 8px; height: 8px; border-radius: 50%; background: #FF3B30; box-shadow: 0 0 8px #FF3B30; animation: pulse-strong 1s infinite; }
+  .tv-ch { position: absolute; top: 14px; right: 16px; color: rgba(255,255,255,0.7); font-size: 11px; font-weight: 700; z-index: 4; font-family: ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.05em; text-shadow: 0 0 8px rgba(0,0,0,0.8); }
+  .tv-channels {
+    margin-top: 20px;
+    display: flex; gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .tv-channels button {
+    padding: 8px 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 10px;
+    font-size: 11px; font-weight: 800;
+    cursor: pointer;
+    font-family: inherit;
+    letter-spacing: 0.04em;
+    transition: all 0.1s;
+  }
+  .tv-channels button:hover { border-color: var(--teal); color: var(--teal); }
+  .tv-channels button.live { background: var(--gradient); color: #000; border-color: transparent; box-shadow: 0 0 18px rgba(168,85,247,0.4); }
+  .tv-meta { margin-top: 28px; text-align: center; max-width: 540px; }
+  .tv-meta h2 { font-size: 22px; font-weight: 800; margin-bottom: 8px; background: var(--gradient); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .tv-meta p { font-size: 13px; color: var(--text-dim); line-height: 1.6; }
+  .tv-cta { margin-top: 18px; display: inline-flex; gap: 10px; }
+  .tv-cta a { padding: 11px 20px; border-radius: 10px; font-size: 13px; font-weight: 800; text-decoration: none; transition: transform 0.1s; }
+  .tv-cta a.primary { background: var(--gradient); color: #000; box-shadow: 0 4px 18px rgba(168,85,247,0.4); }
+  .tv-cta a.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+  .tv-cta a:hover { transform: translateY(-1px); }
+  .board-wrap {
+    position: relative;
+    overflow: hidden;
+    /* lighter veil so the wireframe shows through the negative space */
+    background: rgba(0,0,0,0.12);
+    /* a soft inner vignette keeps focus on the centered tile board */
+    box-shadow: inset 0 0 240px 60px rgba(0,0,0,0.55);
+  }
+  #board {
+    cursor: grab;
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  #board.grabbing { cursor: grabbing; }
+  #board.selecting { cursor: crosshair; }
+  .zoom-controls {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 5;
+  }
+  .zoom-controls button {
+    width: 40px; height: 40px;
+    border: none;
+    background: var(--surface-2);
+    color: white;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 18px;
+    font-weight: 700;
+    border: 1px solid var(--border);
+    transition: all 0.1s;
+    font-family: inherit;
+    backdrop-filter: blur(10px);
+  }
+  .zoom-controls button:hover { border-color: var(--teal); color: var(--teal); transform: translateY(-1px); }
+  .zoom-controls button.active {
+    background: var(--gradient);
+    color: #000;
+    border-color: transparent;
+  }
+  .zoom-controls .tool-sep { height: 1px; background: var(--border); margin: 2px 4px; }
+  .stats {
+    position: absolute;
+    top: 18px;
+    left: 18px;
+    background: rgba(10,10,15,0.8);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    border-radius: 12px;
+    color: white;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    display: flex;
+    gap: 14px;
+    z-index: 5;
+  }
+  .stats .stat { display: flex; flex-direction: column; gap: 2px; }
+  .stats .stat-val {
+    font-size: 15px;
+    font-weight: 800;
+    text-transform: none;
+    letter-spacing: 0;
+    background: var(--gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .stats .sep { width: 1px; background: var(--border); margin: 0 2px; }
+  .helper {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    background: rgba(10,10,15,0.8);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    border-radius: 10px;
+    color: var(--text-dim);
+    font-size: 11px;
+    z-index: 5;
+    max-width: 260px;
+    line-height: 1.5;
+  }
+  .helper b { color: var(--teal); }
+  .side-panel {
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-left: 1px solid var(--border);
+  }
+  .panel-header {
+    padding: 18px 22px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .panel-header h2 {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--text);
+    margin-bottom: 3px;
+    letter-spacing: -0.01em;
+  }
+  .panel-header p { font-size: 12px; color: var(--muted); }
+  .panel-body { flex: 1; padding: 18px 22px; overflow-y: auto; }
+  .empty-state {
+    text-align: center;
+    color: var(--muted);
+    padding: 32px 16px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .empty-state svg { width: 56px; height: 56px; margin: 0 auto 14px; opacity: 0.35; display: block; }
+  .tile-detail .preview {
+    width: 100%;
+    aspect-ratio: 1;
+    background: var(--surface-3);
+    border-radius: 12px;
+    margin-bottom: 16px;
+    background-size: cover;
+    background-position: center;
+    border: 1px solid var(--border);
+  }
+  .tile-detail .coords {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .tile-detail .title { font-size: 17px; font-weight: 800; margin-bottom: 6px; letter-spacing: -0.01em; color: var(--text); }
+  .tile-detail .link {
+    display: inline-block;
+    font-size: 12px;
+    color: var(--teal);
+    text-decoration: none;
+    word-break: break-all;
+    font-weight: 600;
+    margin-top: 2px;
+  }
+  .tile-detail .link:hover { color: var(--purple); }
+  .tile-detail .meta-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .tile-detail .meta-row:first-of-type { margin-top: 14px; }
+  .tile-detail .meta-row b { color: var(--muted); font-weight: 500; }
+  .tile-detail .meta-row span:last-child { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px; }
+  .tile-detail .actions { display: flex; gap: 8px; margin-top: 14px; }
+  .tile-detail .actions button {
+    flex: 1;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    font-family: inherit;
+    transition: all 0.1s;
+  }
+  .tile-detail .actions button:hover { border-color: var(--teal); color: var(--teal); }
+  .buy-form label {
+    display: block;
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin: 14px 0 6px;
+  }
+  .buy-form label:first-child { margin-top: 4px; }
+  .buy-form input[type="text"],
+  .buy-form input[type="url"],
+  .buy-form textarea {
+    width: 100%;
+    padding: 11px 13px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    font-size: 13px;
+    font-family: inherit;
+    transition: border 0.15s, box-shadow 0.15s;
+    background: var(--surface-3);
+    color: var(--text);
+  }
+  .buy-form input::placeholder { color: rgba(255,255,255,0.3); }
+  .buy-form input:focus,
+  .buy-form textarea:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(20,229,190,0.15); }
+  .buy-form input[type="color"] {
+    width: 100%;
+    height: 42px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    cursor: pointer;
+    padding: 4px;
+    background: var(--surface-3);
+  }
+  .upload-zone {
+    border: 2px dashed var(--border-strong);
+    border-radius: 10px;
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-size: 12px;
+    color: var(--muted);
+    background: var(--surface-3);
+  }
+  .upload-zone:hover { border-color: var(--teal); background: rgba(20,229,190,0.04); color: var(--teal); }
+  .upload-zone.has-image {
+    padding: 0;
+    border-style: solid;
+    border-color: var(--teal);
+    overflow: hidden;
+  }
+  .upload-zone img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    display: block;
+  }
+  .price-box {
+    background: var(--gradient-soft);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-top: 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .price-box .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; margin-bottom: 2px; }
+  .price-box .amount { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
+  .price-box .amount span {
+    background: var(--gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .price-box .right { text-align: right; font-size: 10px; color: var(--muted); line-height: 1.4; }
+  .submit-btn {
+    width: 100%;
+    background: var(--gradient);
+    color: #000;
+    border: none;
+    padding: 14px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+    margin-top: 12px;
+    transition: all 0.1s;
+    font-family: inherit;
+    letter-spacing: 0.01em;
+    box-shadow: 0 4px 20px rgba(168,85,247,0.35), 0 0 8px rgba(20,229,190,0.2);
+  }
+  .submit-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 26px rgba(168,85,247,0.5), 0 0 12px rgba(20,229,190,0.3); }
+  .submit-btn:active { transform: translateY(0); }
+  .submit-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+  .submit-btn.secondary { background: var(--surface-2); color: var(--text); box-shadow: none; border: 1px solid var(--border); }
+  .submit-btn.secondary:hover { border-color: var(--teal); box-shadow: none; }
+  .toast {
+    position: fixed;
+    bottom: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    padding: 12px 22px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 12px 28px rgba(0,0,0,0.6);
+    z-index: 100;
+    animation: slideUp 0.25s ease-out;
+  }
+  .toast.success { border-color: var(--teal); color: var(--teal); }
+  .toast.error { border-color: var(--pink); color: var(--pink); }
+  @keyframes slideUp {
+    from { opacity: 0; transform: translate(-50%, 12px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+  }
+  .scroll-thin::-webkit-scrollbar { width: 6px; }
+  .scroll-thin::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
+
+  /* Powered by Solana Incubator — footer in the side panel */
+  .panel-footer {
+    border-top: 1px solid var(--border);
+    padding: 10px 22px;
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+  .panel-footer .powered {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--muted);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .panel-footer .powered b {
+    background: var(--gradient);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    font-weight: 800;
+  }
+  .panel-footer .powered:hover b { filter: brightness(1.2); }
+  .panel-footer .x-post {
+    display: inline-flex; align-items: center; gap: 4px;
+    color: var(--muted);
+    text-decoration: none;
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    transition: all 0.1s;
+  }
+  .panel-footer .x-post:hover { color: var(--teal); border-color: var(--teal); }
+
+  /* Wallet picker modal */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 200;
+    animation: fadeIn 0.15s;
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    padding: 24px;
+    width: 360px;
+    max-width: calc(100vw - 32px);
+    box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+  }
+  .modal h3 { font-size: 17px; font-weight: 800; margin-bottom: 4px; }
+  .modal p { font-size: 12px; color: var(--muted); margin-bottom: 18px; }
+  .wallet-list { display: flex; flex-direction: column; gap: 8px; }
+  .wallet-option {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.1s;
+  }
+  .wallet-option:hover { border-color: var(--teal); background: var(--surface-3); }
+  .wallet-option .icon { width: 32px; height: 32px; border-radius: 8px; background: var(--surface-3); display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  .wallet-option .name { font-weight: 700; font-size: 14px; flex: 1; }
+  .wallet-option .meta { font-size: 11px; color: var(--muted); }
+  .modal .close {
+    background: transparent; border: none; color: var(--muted);
+    font-size: 14px; cursor: pointer; margin-top: 14px; width: 100%;
+    padding: 8px; font-family: inherit;
+  }
+  .modal .close:hover { color: var(--text); }
+
+  /* Docs modal (larger) */
+  .docs-modal {
+    width: 760px;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 64px);
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .docs-tabs {
+    display: flex; gap: 4px;
+    padding: 14px 18px 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky; top: 0;
+    flex-shrink: 0;
+  }
+  .docs-tabs button {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    padding: 10px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    border-bottom: 2px solid transparent;
+    transition: all 0.1s;
+    margin-bottom: -1px;
+  }
+  .docs-tabs button:hover { color: var(--text); }
+  .docs-tabs button.active {
+    color: var(--teal);
+    border-bottom-color: var(--teal);
+  }
+  .docs-tabs button .new-dot {
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #FF6B35;
+    margin-left: 4px;
+    vertical-align: middle;
+    box-shadow: 0 0 6px #FF6B35;
+    animation: pulse 1.5s infinite;
+  }
+  .docs-tabs .docs-close {
+    margin-left: auto; padding: 8px 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 12px;
+    align-self: center;
+    margin-bottom: 8px;
+  }
+  .docs-tabs .docs-close:hover { color: var(--text); border-color: var(--border-strong); border-bottom-color: var(--border-strong); }
+  .docs-content { flex: 1; overflow-y: auto; padding: 24px 28px 32px; }
+  .docs-content h1 { font-size: 22px; font-weight: 800; margin-bottom: 14px; letter-spacing: -0.02em; }
+  .docs-content h1 .gradient { background: var(--gradient); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .docs-content h2 { font-size: 15px; font-weight: 800; margin-top: 22px; margin-bottom: 10px; color: var(--text); }
+  .docs-content p, .docs-content li { font-size: 13px; line-height: 1.6; color: var(--text-dim); margin-bottom: 8px; }
+  .docs-content ul { padding-left: 18px; margin-bottom: 12px; }
+  .docs-content code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; background: var(--surface-3); padding: 2px 6px; border-radius: 4px; color: var(--teal); }
+  .docs-content a { color: var(--teal); text-decoration: none; }
+  .docs-content a:hover { color: var(--purple); }
+  .docs-content .card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin-bottom: 12px;
+  }
+
+  /* Roadmap timeline */
+  .roadmap { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+  .phase {
+    display: flex; gap: 14px;
+    padding: 16px 18px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    position: relative;
+    overflow: hidden;
+  }
+  .phase.now {
+    border-color: rgba(20,229,190,0.4);
+    background: linear-gradient(135deg, rgba(20,229,190,0.1) 0%, rgba(20,229,190,0.02) 100%);
+  }
+  .phase.soon {
+    border-color: rgba(168,85,247,0.4);
+    background: linear-gradient(135deg, rgba(168,85,247,0.12) 0%, rgba(168,85,247,0.02) 100%);
+  }
+  .phase .marker {
+    width: 42px; height: 42px;
+    border-radius: 12px;
+    background: var(--surface-3);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+  .phase.now .marker { background: var(--teal); color: #000; }
+  .phase.soon .marker { background: var(--gradient); color: #000; box-shadow: 0 0 18px rgba(168,85,247,0.5); }
+  .phase .body { flex: 1; }
+  .phase .head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .phase .head h3 { font-size: 14px; font-weight: 800; color: var(--text); }
+  .phase .badge {
+    font-size: 9px; font-weight: 800; letter-spacing: 0.08em;
+    padding: 3px 8px; border-radius: 999px;
+    text-transform: uppercase;
+  }
+  .phase.now .badge { background: var(--teal); color: #000; }
+  .phase.soon .badge { background: var(--gradient); color: #000; }
+  .phase.future .badge { background: var(--surface-3); color: var(--muted); border: 1px solid var(--border); }
+  .phase p { font-size: 12px; margin: 0; color: var(--text-dim); line-height: 1.55; }
+  .phase ul { margin-top: 6px; margin-bottom: 0; padding-left: 16px; }
+  .phase li { font-size: 12px; margin-bottom: 2px; color: var(--text-dim); }
+  .phase.soon::after {
+    content: ''; position: absolute;
+    top: -50%; right: -10%;
+    width: 180px; height: 180px;
+    background: radial-gradient(circle, rgba(168,85,247,0.25) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .docs-content .countdown {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--gradient-soft);
+    border: 1px solid rgba(168,85,247,0.3);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  .docs-content .countdown .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--purple); box-shadow: 0 0 8px var(--purple); animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 8px; }
+  .stat-card { background: var(--surface-3); border: 1px solid var(--border); padding: 12px 14px; border-radius: 10px; }
+  .stat-card .v { font-size: 18px; font-weight: 800; color: var(--text); margin-bottom: 2px;
+    background: var(--gradient); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .stat-card .k { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
+</style>
+</head>
+<body>
+  <canvas id="bg-canvas"></canvas>
+  <header>
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="bubble" x1="50%" y1="0%" x2="50%" y2="100%">
+            <stop offset="0%" stop-color="#14E5BE"/>
+            <stop offset="55%" stop-color="#5B89E6"/>
+            <stop offset="100%" stop-color="#A855F7"/>
+          </linearGradient>
+        </defs>
+        <rect width="100" height="100" rx="22" fill="#000000"/>
+        <circle cx="28" cy="65" r="13" fill="url(#bubble)"/>
+        <circle cx="48" cy="58" r="19" fill="url(#bubble)" opacity="0.92"/>
+        <circle cx="73" cy="50" r="26" fill="url(#bubble)" opacity="0.9"/>
+      </svg>
+      <h1>SOLBOARD</h1>
+      <span class="tag" id="modeTag">DEMO</span>
+      <span class="sync-badge local" id="syncBadge" title="Sync status">LOCAL ONLY</span>
+    </div>
+    <div class="controls">
+      <button class="stage-btn" id="stageBtn" title="Solana Stage · Live podcast launching next week">
+        <span class="rec-dot"></span>
+        Stage
+      </button>
+      <button class="docs-btn" id="docsBtn" title="Docs & roadmap">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        Docs
+      </button>
+      <span class="balance-pill" id="balancePill" style="display:none;">
+        <span class="lbl">Balance</span>
+        <span id="balanceVal">10.000 SOL</span>
+      </span>
+      <div class="social">
+        <a href="https://pump.fun" target="_blank" rel="noopener" class="buy-coin">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 12h6M12 9v6"/></svg>
+          Buy Coin
+        </a>
+        <a href="https://x.com/solboardfun" target="_blank" rel="noopener" class="icon-link" title="X (Twitter)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+        </a>
+        <a href="https://t.me/solboardfun" target="_blank" rel="noopener" class="icon-link" title="Telegram">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg>
+        </a>
+        <a href="https://github.com/solboardfun" target="_blank" rel="noopener" class="icon-link" title="GitHub">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2.01c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18.92-.26 1.91-.39 2.89-.39.98 0 1.97.13 2.89.39 2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.4-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56 4.57-1.52 7.85-5.83 7.85-10.91C23.5 5.65 18.35.5 12 .5z"/></svg>
+        </a>
+      </div>
+      <div class="mode-toggle">
+        <button data-mode="demo" class="active">Demo</button>
+        <button data-mode="live">Live</button>
+      </div>
+      <button class="wallet-btn" id="walletBtn">Connect Wallet</button>
+    </div>
+  </header>
+  <main>
+    <aside class="chat-panel">
+      <div class="chat-header">
+        <h3><span class="live-dot"></span> Live Chat</h3>
+        <span class="count" id="chatCount">0</span>
+      </div>
+      <div class="chat-messages scroll-thin" id="chatMessages"></div>
+      <div class="chat-input-wrap">
+        <div id="chatComposer">
+          <div class="chat-locked" id="chatLocked">
+            <b>Connect a wallet</b> to chat.<br>Click "Connect Wallet" up top.
+          </div>
+          <form class="chat-form" id="chatForm" style="display:none;">
+            <textarea id="chatInput" placeholder="Say something… (Enter to send)" maxlength="280"></textarea>
+            <button type="submit" id="chatSend">Send</button>
+          </form>
+          <div class="chat-meter" id="chatMeter" style="display:none;">0/280</div>
+        </div>
+      </div>
+    </aside>
+    <div class="board-wrap">
+      <div class="stats">
+        <div class="stat"><span>Owned</span><span class="stat-val" id="ownedCount">—</span></div>
+        <div class="sep"></div>
+        <div class="stat"><span>Available</span><span class="stat-val" id="availCount">—</span></div>
+        <div class="sep"></div>
+        <div class="stat"><span>Floor</span><span class="stat-val">0.01 SOL</span></div>
+      </div>
+      <canvas id="board"></canvas>
+      <div class="zoom-controls">
+        <button id="zoomIn" title="Zoom in">+</button>
+        <button id="zoomOut" title="Zoom out">−</button>
+        <button id="zoomReset" title="Fit board">⊙</button>
+        <div class="tool-sep"></div>
+        <button id="selectTool" title="Drag to claim multiple tiles (or hold Shift while dragging)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l7 18 2-8 8-2z"/></svg>
+        </button>
+      </div>
+      <div class="helper">
+        <b>Drag</b> to pan · <b>Scroll</b> to zoom · <b>Click</b> a tile to claim<br>
+        <b>Shift+Drag</b> or use the <b>select tool</b> to claim a block with one image
+      </div>
+    </div>
+    <aside class="side-panel">
+      <div class="panel-header">
+        <h2 id="panelTitle">Pick a tile</h2>
+        <p id="panelSub">Click any cell on the board to begin.</p>
+      </div>
+      <div class="panel-body scroll-thin" id="panelBody">
+        <div class="empty-state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <path d="M3 9h18M9 3v18"/>
+          </svg>
+          Choose any tile on the grid to claim it, customize it with an image &amp; link, or view its current owner.
+        </div>
+      </div>
+      <div class="panel-footer">
+        <a class="powered" href="https://incubator.solanalabs.com" target="_blank" rel="noopener" title="incubator.solanalabs.com">
+          Powered by <b>Solana Incubator</b>
+        </a>
+        <a class="x-post" href="https://x.com/incubator/status/2053871208060313604?s=20" target="_blank" rel="noopener" title="Announcement on X">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+          Post
+        </a>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Three.js for the wireframe wave background -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <!-- Supabase JS for shared demo backend -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script>
+  (function() {
+    'use strict';
+
+    // ============================================================
+    // CONFIG — edit these for your deployment
+    // ============================================================
+    const GRID = 50;                   // 50 x 50 = 2500 tiles
+    const TILE_PX = 20;
+    const BASE_PRICE = 0.01;           // SOL per tile
+    const GAS_ESTIMATE = 0.000005;     // SOL (typical Solana fee)
+    const CANVAS_PX = GRID * TILE_PX;
+    const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+    // Shared demo backend (Supabase). Leave both blank for local-only.
+    const SUPABASE_URL      = '';
+    const SUPABASE_ANON_KEY = '';
+
+    // Live mode — Solana on-chain. Replace after deploying the Anchor program.
+    const SOLANA_NETWORK = 'mainnet-beta';    // 'mainnet-beta' | 'devnet'
+    const SOLANA_RPC = 'https://api.mainnet-beta.solana.com'; // swap to Helius/QuickNode in prod
+    const PROGRAM_ID = 'REPLACE_WITH_DEPLOYED_PROGRAM_ID_BASE58';
+    const TREASURY = 'REPLACE_WITH_TREASURY_PUBKEY_BASE58';
+
+    // ============================================================
+    // STATE
+    // ============================================================
+    let mode = 'demo';
+    let tiles = {};
+    let selected = null;
+    let selectedBlock = null;
+    let zoom = 0.6, panX = 0, panY = 0;
+    let dragging = false, dragOrigin = null, dragMoved = 0;
+    let toolMode = 'pan';
+    let isRectDragging = false;
+    let rectStart = null, rectEnd = null;
+    let walletAddress = null;
+    let walletProvider = null;          // current connected wallet's provider object
+    let walletBalance = 0;              // demo SOL balance (10 SOL when mock-connected)
+    const DEMO_BALANCE = 10;            // every demo wallet starts with 10 SOL
+
+    const supa = (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase)
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+
+    // ============================================================
+    // DEMO SEED — Solana ecosystem projects
+    // ============================================================
+    const SEED = [
+      // === Big hero blocks at the top — Solana vibes to attract attention ===
+      { rect:[1,0, 8,2],   color:'#9945FF', title:'SOLANA',           link:'https://solana.com',                  hero:true },
+      { rect:[11,0, 15,2], color:'#14F195', title:'TOLY · @aeyakovenko', link:'https://x.com/aeyakovenko',         hero:true },
+      { rect:[18,0, 22,2], color:'#A855F7', title:'RAJ · @rajgokal',    link:'https://x.com/rajgokal',             hero:true },
+      { rect:[25,0, 33,2], color:'#DC1FFF', title:'Solana Incubator',   link:'https://incubator.solanalabs.com',   hero:true },
+      { rect:[36,0, 41,2], color:'#14E5BE', title:'Buy a tile →',       link:'https://x.com/solboardfun',          hero:true },
+      { rect:[43,0, 49,2], color:'#FF6B35', title:'🎙️ STAGE · DEMO NEXT WEEK', link:'https://x.com/solboardfun',  hero:true },
+
+      // === Original ecosystem tiles ===
+      { rect:[3,4, 6,4], color:'#14F195', title:'Solana Foundation', link:'https://solana.org' },
+      { rect:[12,7, 14,7], color:'#A855F7', title:'Phantom', link:'https://phantom.com' },
+      { rect:[20,3, 23,4], color:'#FBA01C', title:'Jupiter', link:'https://jup.ag' },
+      { rect:[30,8, 33,8], color:'#E42575', title:'Magic Eden', link:'https://magiceden.io' },
+      { rect:[8,14, 12,15], color:'#5B89E6', title:'Drift Protocol', link:'https://drift.trade' },
+      { rect:[18,16, 21,16], color:'#14E5BE', title:'Marinade', link:'https://marinade.finance' },
+      { rect:[26,14, 30,15], color:'#FF6B35', title:'Tensor', link:'https://tensor.trade' },
+      { rect:[36,17, 38,17], color:'#9945FF', title:'Pyth Network', link:'https://pyth.network' },
+      { rect:[5,24, 7,25], color:'#00D4FF', title:'Jito', link:'https://jito.network' },
+      { rect:[13,28, 16,28], color:'#EC4899', title:'Backpack', link:'https://backpack.app' },
+      { rect:[22,26, 25,27], color:'#F4B41B', title:'BONK', link:'https://bonkcoin.com' },
+      { rect:[34,30, 37,30], color:'#5773FF', title:'Raydium', link:'https://raydium.io' },
+      { rect:[42,8, 44,9], color:'#FF7D24', title:'Orca', link:'https://orca.so' },
+      { rect:[40,33, 43,34], color:'#7B61FF', title:'Solflare', link:'https://solflare.com' },
+      { rect:[6,38, 10,39], color:'#14F195', title:'Solana Mobile', link:'https://solanamobile.com' },
+      { rect:[18,40, 21,40], color:'#A855F7', title:'Star Atlas', link:'https://staratlas.com' },
+      { rect:[28,38, 32,39], color:'#00D9FF', title:'Helium', link:'https://helium.com' },
+      { rect:[40,42, 44,43], color:'#FF4D6D', title:'Tensor NFT', link:'https://tensor.trade' },
+    ];
+
+    // Build a bold branded SVG (data URL) for hero seed tiles
+    function heroImg(title, accent, blockW, blockH) {
+      const W = blockW * 200, H = blockH * 200;
+      const fontSize = Math.min(H * 0.42, W / Math.max(title.length, 6) * 1.7);
+      const sub = title.split('·')[1];
+      const main = title.split('·')[0].trim();
+      const gid = 'g' + Math.random().toString(36).slice(2, 8);
+      const safe = (s) => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+      const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${W} ${H}' preserveAspectRatio='xMidYMid slice'>
+        <defs>
+          <linearGradient id='${gid}' x1='0%' y1='0%' x2='100%' y2='100%'>
+            <stop offset='0%' stop-color='${accent}'/>
+            <stop offset='100%' stop-color='#000'/>
+          </linearGradient>
+          <radialGradient id='${gid}r' cx='30%' cy='30%' r='70%'>
+            <stop offset='0%' stop-color='#FFFFFF' stop-opacity='0.22'/>
+            <stop offset='100%' stop-color='#FFFFFF' stop-opacity='0'/>
+          </radialGradient>
+        </defs>
+        <rect width='100%' height='100%' fill='url(#${gid})'/>
+        <rect width='100%' height='100%' fill='url(#${gid}r)'/>
+        <text x='50%' y='${sub ? '42%' : '50%'}' font-family='-apple-system,Inter,Segoe UI,sans-serif' font-size='${fontSize}' font-weight='900' fill='white' text-anchor='middle' dominant-baseline='central' letter-spacing='-2'>${safe(main)}</text>
+        ${sub ? `<text x='50%' y='68%' font-family='-apple-system,Inter,Segoe UI,sans-serif' font-size='${fontSize * 0.42}' font-weight='700' fill='white' fill-opacity='0.85' text-anchor='middle' dominant-baseline='central' letter-spacing='1'>${safe(sub.trim())}</text>` : ''}
+      </svg>`;
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+
+    function buildSeed() {
+      const out = {};
+      SEED.forEach((s, idx) => {
+        const [x1,y1,x2,y2] = s.rect;
+        const ownerStub = randAddr();
+        const ts = Date.now() - (idx * 86400000) - Math.floor(Math.random() * 1e9);
+        const block = (x1 !== x2 || y1 !== y2) ? { x1, y1, x2, y2 } : null;
+        const w = x2 - x1 + 1, h = y2 - y1 + 1;
+        const image = s.hero ? heroImg(s.title, s.color, w, h) : null;
+        for (let x = x1; x <= x2; x++) {
+          for (let y = y1; y <= y2; y++) {
+            out[`${x},${y}`] = {
+              owner: ownerStub, title: s.title, link: s.link, color: s.color,
+              image, ts, block
+            };
+          }
+        }
+      });
+      return out;
+    }
+    // Generate a fake base58-looking Solana address for seed data
+    function randAddr() {
+      const c = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+      let s = '';
+      for (let i = 0; i < 44; i++) s += c[Math.floor(Math.random() * c.length)];
+      return s;
+    }
+
+    // ============================================================
+    // STORAGE — Supabase (shared) when configured, else localStorage
+    // ============================================================
+    const STORAGE_KEY = 'solboard.demo.v1';
+
+    function rowToTile(r) {
+      const tile = {
+        owner: r.owner,
+        title: r.title,
+        link: r.link || '',
+        color: r.color || '#14E5BE',
+        image: r.image_url || null,
+        ts: Number(r.ts)
+      };
+      if (r.block_x1 != null && r.block_y1 != null && r.block_x2 != null && r.block_y2 != null) {
+        tile.block = { x1: r.block_x1, y1: r.block_y1, x2: r.block_x2, y2: r.block_y2 };
+      }
+      return tile;
+    }
+
+    async function loadTiles() {
+      Object.keys(imageCache).forEach(k => delete imageCache[k]);
+      if (mode === 'demo') {
+        if (supa) {
+          try {
+            const { data, error } = await supa.from('tiles').select('*');
+            if (error) throw error;
+            tiles = {};
+            data.forEach(r => { tiles[`${r.x},${r.y}`] = rowToTile(r); });
+            if (data.length === 0) await seedSupabase();
+            setSyncBadge('shared');
+          } catch (e) {
+            console.warn('Supabase load failed, falling back to local', e);
+            tiles = loadLocal();
+            setSyncBadge('error');
+            toast('Cloud sync unavailable — using local demo', 'error');
+          }
+        } else {
+          tiles = loadLocal();
+          setSyncBadge('local');
+        }
+      } else {
+        tiles = {}; // live: read from program via @solana/web3.js
+        setSyncBadge('live');
+      }
+      render();
+      updateStats();
+    }
+
+    function loadLocal() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch(e){}
+      return saved && Object.keys(saved).length ? saved : buildSeed();
+    }
+    function saveLocal() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tiles)); }
+      catch(e){ toast('Local storage full — image too large', 'error'); }
+    }
+
+    async function seedSupabase() {
+      const seed = buildSeed();
+      const rows = Object.entries(seed).map(([key, t]) => {
+        const [x, y] = key.split(',').map(Number);
+        return {
+          x, y, title: t.title, link: t.link, color: t.color,
+          image_url: t.image, owner: t.owner, ts: t.ts,
+          block_x1: t.block ? t.block.x1 : null,
+          block_y1: t.block ? t.block.y1 : null,
+          block_x2: t.block ? t.block.x2 : null,
+          block_y2: t.block ? t.block.y2 : null
+        };
+      });
+      const { error } = await supa.from('tiles').insert(rows);
+      if (!error) tiles = seed;
+    }
+
+    function resetDemo() {
+      if (supa) {
+        supa.from('tiles').delete().neq('x', -1).then(() => {
+          tiles = {};
+          render(); updateStats();
+          toast('Shared board cleared', 'success');
+        });
+      } else {
+        tiles = buildSeed();
+        saveLocal();
+        Object.keys(imageCache).forEach(k => delete imageCache[k]);
+        render(); updateStats();
+        toast('Local demo reset', 'success');
+      }
+    }
+
+    // ============================================================
+    // SUPABASE REALTIME
+    // ============================================================
+    function subscribeRealtime() {
+      if (!supa) return;
+      supa.channel('solboard-tiles')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'tiles' }, (payload) => {
+          if (payload.eventType === 'DELETE') {
+            const o = payload.old;
+            delete tiles[`${o.x},${o.y}`];
+          } else {
+            const r = payload.new;
+            const key = `${r.x},${r.y}`;
+            const prev = tiles[key];
+            tiles[key] = rowToTile(r);
+            if (!prev || prev.image !== tiles[key].image) {
+              if (prev && prev.image) delete imageCache[prev.image];
+            }
+          }
+          render(); updateStats();
+          if (selected) showPanel();
+        })
+        .subscribe();
+    }
+
+    function dataURLToBlob(dataUrl) {
+      const [meta, b64] = dataUrl.split(',');
+      const mime = (meta.match(/data:([^;]+)/) || [, 'image/png'])[1];
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: mime });
+    }
+
+    async function uploadImageToSupabase(x, y, dataUrl) {
+      const blob = dataURLToBlob(dataUrl);
+      const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+      const path = `${x}_${y}_${Date.now()}.${ext}`;
+      const { error } = await supa.storage.from('tiles').upload(path, blob, {
+        upsert: false, contentType: blob.type
+      });
+      if (error) throw new Error('Image upload failed: ' + error.message);
+      return supa.storage.from('tiles').getPublicUrl(path).data.publicUrl;
+    }
+
+    function setSyncBadge(state) {
+      const el = document.getElementById('syncBadge');
+      if (!el) return;
+      const cfg = {
+        shared: { label: 'SHARED · LIVE',    cls: 'shared' },
+        local:  { label: 'LOCAL ONLY',       cls: 'local'  },
+        error:  { label: 'LOCAL · OFFLINE',  cls: 'error'  },
+        live:   { label: 'ON-CHAIN',         cls: 'live'   }
+      }[state] || { label: state.toUpperCase(), cls: '' };
+      el.textContent = cfg.label;
+      el.className = 'sync-badge ' + cfg.cls;
+    }
+
+    // ============================================================
+    // CANVAS / RENDER
+    // ============================================================
+    const canvas = document.getElementById('board');
+    const ctx = canvas.getContext('2d');
+    const imageCache = {};
+
+    function getImage(src) {
+      if (!src) return null;
+      if (imageCache[src]) return imageCache[src];
+      const img = new Image();
+      if (/^https?:/.test(src)) img.crossOrigin = 'anonymous';
+      img.onload = () => render();
+      img.src = src;
+      imageCache[src] = img;
+      return img;
+    }
+
+    function setupCanvas() {
+      const wrap = canvas.parentElement;
+      const w = wrap.clientWidth, h = wrap.clientHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      render();
+    }
+
+    function render() {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.translate(panX, panY);
+      ctx.scale(zoom, zoom);
+
+      // board background — subtle dark with a soft inner glow
+      ctx.fillStyle = '#0F0F18';
+      ctx.fillRect(-2, -2, CANVAS_PX + 4, CANVAS_PX + 4);
+
+      // tiles
+      for (const key in tiles) {
+        const [x, y] = key.split(',').map(Number);
+        const t = tiles[key];
+        const px = x * TILE_PX, py = y * TILE_PX;
+        if (t.image) {
+          const img = getImage(t.image);
+          if (img && img.complete && img.naturalWidth > 0) {
+            if (t.block) {
+              const blockW = t.block.x2 - t.block.x1 + 1;
+              const blockH = t.block.y2 - t.block.y1 + 1;
+              const inX = x - t.block.x1;
+              const inY = y - t.block.y1;
+              const sW = img.naturalWidth / blockW;
+              const sH = img.naturalHeight / blockH;
+              ctx.drawImage(img, inX * sW, inY * sH, sW, sH, px, py, TILE_PX, TILE_PX);
+            } else {
+              ctx.drawImage(img, px, py, TILE_PX, TILE_PX);
+            }
+          } else {
+            ctx.fillStyle = t.color || '#1E1E28';
+            ctx.fillRect(px, py, TILE_PX, TILE_PX);
+          }
+        } else {
+          ctx.fillStyle = t.color || '#1E1E28';
+          ctx.fillRect(px, py, TILE_PX, TILE_PX);
+        }
+      }
+
+      // grid lines
+      if (zoom > 0.32) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+        ctx.lineWidth = 1 / zoom;
+        for (let i = 0; i <= GRID; i++) {
+          ctx.beginPath();
+          ctx.moveTo(i * TILE_PX, 0); ctx.lineTo(i * TILE_PX, CANVAS_PX);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(0, i * TILE_PX); ctx.lineTo(CANVAS_PX, i * TILE_PX);
+          ctx.stroke();
+        }
+      }
+
+      // border with gradient
+      const grad = ctx.createLinearGradient(0, 0, CANVAS_PX, CANVAS_PX);
+      grad.addColorStop(0, '#14E5BE');
+      grad.addColorStop(1, '#A855F7');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 4 / zoom;
+      ctx.strokeRect(0, 0, CANVAS_PX, CANVAS_PX);
+
+      // single selection
+      if (selected && !selectedBlock) {
+        const px = selected.x * TILE_PX, py = selected.y * TILE_PX;
+        ctx.strokeStyle = 'rgba(20,229,190,0.35)';
+        ctx.lineWidth = 10 / zoom;
+        ctx.strokeRect(px - 1, py - 1, TILE_PX + 2, TILE_PX + 2);
+        ctx.strokeStyle = '#14E5BE';
+        ctx.lineWidth = 3 / zoom;
+        ctx.strokeRect(px, py, TILE_PX, TILE_PX);
+      }
+
+      // committed block selection
+      if (selectedBlock) {
+        const { x1, y1, x2, y2 } = selectedBlock;
+        const rx = x1 * TILE_PX, ry = y1 * TILE_PX;
+        const rw = (x2 - x1 + 1) * TILE_PX, rh = (y2 - y1 + 1) * TILE_PX;
+        ctx.fillStyle = 'rgba(20,229,190,0.12)';
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.strokeStyle = '#14E5BE';
+        ctx.lineWidth = 3 / zoom;
+        ctx.strokeRect(rx, ry, rw, rh);
+      }
+
+      // live drag rectangle
+      if (isRectDragging && rectStart && rectEnd) {
+        const x1 = Math.max(0, Math.min(GRID - 1, Math.floor(Math.min(rectStart.x, rectEnd.x))));
+        const y1 = Math.max(0, Math.min(GRID - 1, Math.floor(Math.min(rectStart.y, rectEnd.y))));
+        const x2 = Math.max(0, Math.min(GRID - 1, Math.floor(Math.max(rectStart.x, rectEnd.x))));
+        const y2 = Math.max(0, Math.min(GRID - 1, Math.floor(Math.max(rectStart.y, rectEnd.y))));
+        const rx = x1 * TILE_PX, ry = y1 * TILE_PX;
+        const rw = (x2 - x1 + 1) * TILE_PX, rh = (y2 - y1 + 1) * TILE_PX;
+        for (let cx = x1; cx <= x2; cx++) {
+          for (let cy = y1; cy <= y2; cy++) {
+            const owned = !!tiles[`${cx},${cy}`];
+            ctx.fillStyle = owned ? 'rgba(236,72,153,0.32)' : 'rgba(20,229,190,0.22)';
+            ctx.fillRect(cx * TILE_PX, cy * TILE_PX, TILE_PX, TILE_PX);
+          }
+        }
+        ctx.strokeStyle = '#14E5BE';
+        ctx.setLineDash([6 / zoom, 4 / zoom]);
+        ctx.lineWidth = 2.5 / zoom;
+        ctx.strokeRect(rx, ry, rw, rh);
+        ctx.setLineDash([]);
+      }
+
+      ctx.restore();
+    }
+
+    // ============================================================
+    // INTERACTION
+    // ============================================================
+    function clientToTileSpace(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (e.clientX - rect.left - panX) / zoom / TILE_PX,
+        y: (e.clientY - rect.top  - panY) / zoom / TILE_PX
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      dragMoved = 0;
+      canvas.setPointerCapture(e.pointerId);
+      if (toolMode === 'select' || e.shiftKey) {
+        isRectDragging = true;
+        rectStart = clientToTileSpace(e);
+        rectEnd = { ...rectStart };
+        canvas.classList.add('selecting');
+        render();
+      } else {
+        isRectDragging = false;
+        dragOrigin = { x: e.clientX - panX, y: e.clientY - panY };
+        canvas.classList.add('grabbing');
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      if (isRectDragging) {
+        rectEnd = clientToTileSpace(e);
+        dragMoved += 6;
+        render();
+      } else {
+        const nx = e.clientX - dragOrigin.x;
+        const ny = e.clientY - dragOrigin.y;
+        dragMoved += Math.abs(nx - panX) + Math.abs(ny - panY);
+        panX = nx; panY = ny;
+        render();
+      }
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      if (!dragging) return;
+      dragging = false;
+      canvas.classList.remove('grabbing', 'selecting');
+
+      if (isRectDragging) {
+        const x1 = Math.max(0, Math.min(GRID - 1, Math.floor(Math.min(rectStart.x, rectEnd.x))));
+        const y1 = Math.max(0, Math.min(GRID - 1, Math.floor(Math.min(rectStart.y, rectEnd.y))));
+        const x2 = Math.max(0, Math.min(GRID - 1, Math.floor(Math.max(rectStart.x, rectEnd.x))));
+        const y2 = Math.max(0, Math.min(GRID - 1, Math.floor(Math.max(rectStart.y, rectEnd.y))));
+        isRectDragging = false;
+        rectStart = rectEnd = null;
+
+        if (x1 === x2 && y1 === y2) {
+          selected = { x: x1, y: y1 };
+          selectedBlock = null;
+          render();
+          showPanel();
+        } else {
+          selected = null;
+          selectedBlock = { x1, y1, x2, y2 };
+          render();
+          showPanel();
+        }
+        return;
+      }
+
+      if (dragMoved < 5) {
+        const pt = clientToTileSpace(e);
+        const tx = Math.floor(pt.x), ty = Math.floor(pt.y);
+        if (tx >= 0 && tx < GRID && ty >= 0 && ty < GRID) {
+          selected = { x: tx, y: ty };
+          selectedBlock = null;
+          render();
+          showPanel();
+        }
+      }
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const wx = (mx - panX) / zoom;
+      const wy = (my - panY) / zoom;
+      const factor = e.deltaY > 0 ? 0.88 : 1.12;
+      zoom = Math.max(0.25, Math.min(6, zoom * factor));
+      panX = mx - wx * zoom;
+      panY = my - wy * zoom;
+      render();
+    }, { passive: false });
+
+    function zoomBy(factor) {
+      const rect = canvas.getBoundingClientRect();
+      const mx = rect.width / 2;
+      const my = rect.height / 2;
+      const wx = (mx - panX) / zoom;
+      const wy = (my - panY) / zoom;
+      zoom = Math.max(0.25, Math.min(6, zoom * factor));
+      panX = mx - wx * zoom;
+      panY = my - wy * zoom;
+      render();
+    }
+    document.getElementById('zoomIn').onclick = () => zoomBy(1.25);
+    document.getElementById('zoomOut').onclick = () => zoomBy(0.8);
+    document.getElementById('zoomReset').onclick = () => {
+      const rect = canvas.getBoundingClientRect();
+      const z = Math.min(rect.width, rect.height) / CANVAS_PX * 0.95;
+      zoom = z;
+      panX = (rect.width  - CANVAS_PX * zoom) / 2;
+      panY = (rect.height - CANVAS_PX * zoom) / 2;
+      render();
+    };
+    document.getElementById('selectTool').onclick = () => {
+      toolMode = (toolMode === 'select') ? 'pan' : 'select';
+      document.getElementById('selectTool').classList.toggle('active', toolMode === 'select');
+      canvas.style.cursor = toolMode === 'select' ? 'crosshair' : 'grab';
+      toast(toolMode === 'select' ? 'Block-select on — drag to claim multiple tiles' : 'Pan mode', '');
+    };
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        selected = null;
+        selectedBlock = null;
+        render();
+        document.getElementById('panelTitle').textContent = 'Pick a tile';
+        document.getElementById('panelSub').textContent = 'Click a tile, or drag to claim a block.';
+        renderEmptyState();
+      }
+      if (e.key === 'Shift') canvas.style.cursor = 'crosshair';
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Shift') canvas.style.cursor = toolMode === 'select' ? 'crosshair' : 'grab';
+    });
+
+    // ============================================================
+    // SIDE PANEL
+    // ============================================================
+    function showPanel() {
+      if (selectedBlock) return showBlockPanel();
+      if (!selected) return;
+      const key = `${selected.x},${selected.y}`;
+      const t = tiles[key];
+      document.getElementById('panelTitle').textContent = `Tile (${selected.x}, ${selected.y})`;
+      const body = document.getElementById('panelBody');
+      if (t) {
+        document.getElementById('panelSub').textContent = 'Owned · click another to explore';
+        const isMine = walletAddress && t.owner === walletAddress;
+        body.innerHTML = `
+          <div class="tile-detail">
+            <div class="preview" style="background-color:${t.color};${t.image ? `background-image:url('${escapeAttr(t.image)}')` : ''}"></div>
+            <div class="coords">Token #${selected.x * GRID + selected.y}</div>
+            <div class="title">${escapeHtml(t.title || 'Untitled')}</div>
+            ${t.link ? `<a class="link" href="${escapeAttr(t.link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.link)} →</a>` : '<span style="font-size:12px;color:var(--muted);">No link set</span>'}
+            <div class="meta-row"><span><b>Owner</b></span><span>${shortAddr(t.owner)}</span></div>
+            <div class="meta-row"><span><b>Claimed</b></span><span style="font-family:inherit;font-size:12px;">${new Date(t.ts).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'})}</span></div>
+            ${isMine ? `<div class="actions">
+              <button id="editBtn">Edit</button>
+              <button id="transferBtn">Transfer</button>
+            </div>` : ''}
+          </div>
+        `;
+        if (isMine) {
+          document.getElementById('editBtn').onclick = () => showBuyForm(t);
+          document.getElementById('transferBtn').onclick = () => toast('Transfer flow — coming in v2', '');
+        }
+      } else {
+        document.getElementById('panelSub').textContent = mode === 'live'
+          ? 'Available · claim on-chain'
+          : 'Available · claim it';
+        showBuyForm(null);
+      }
+    }
+
+    function showBuyForm(existing) {
+      const body = document.getElementById('panelBody');
+      body.innerHTML = `
+        <div class="buy-form">
+          <label>Title</label>
+          <input id="f-title" type="text" placeholder="My project" maxlength="60" value="${existing ? escapeAttr(existing.title || '') : ''}">
+          <label>Link (URL)</label>
+          <input id="f-link" type="url" placeholder="https://example.com" value="${existing ? escapeAttr(existing.link || '') : ''}">
+          <label>Background color</label>
+          <input id="f-color" type="color" value="${existing ? existing.color : '#14E5BE'}">
+          <label>Image (optional, 1:1 best)</label>
+          <div class="upload-zone${existing && existing.image ? ' has-image' : ''}" id="uploadZone">
+            ${existing && existing.image
+              ? `<img src="${escapeAttr(existing.image)}">`
+              : `<span>Click or drop an image</span>`}
+            <input type="file" id="f-image" accept="image/*" style="display:none;">
+          </div>
+          <div class="price-box">
+            <div>
+              <div class="label">${existing ? 'Update fee' : 'Price'}</div>
+              <div class="amount"><span>${existing ? '0.002' : BASE_PRICE}</span> SOL</div>
+            </div>
+            <div class="right">+ ~${GAS_ESTIMATE} SOL<br>network fee</div>
+          </div>
+          <button class="submit-btn" id="claimBtn">
+            ${existing
+              ? (mode === 'demo' ? 'Save changes' : 'Update on-chain')
+              : (mode === 'demo' ? 'Claim tile (demo)' : 'Claim with SOL')}
+          </button>
+        </div>
+      `;
+      let imageData = existing && existing.image ? existing.image : null;
+      const upload = document.getElementById('uploadZone');
+      const fileInput = document.getElementById('f-image');
+      upload.onclick = () => fileInput.click();
+      upload.ondragover = (e) => { e.preventDefault(); upload.style.background = 'rgba(20,229,190,0.06)'; };
+      upload.ondragleave = () => { upload.style.background = ''; };
+      upload.ondrop = (e) => {
+        e.preventDefault(); upload.style.background = '';
+        const f = e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) readImage(f);
+      };
+      fileInput.onchange = (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) readImage(f);
+      };
+      function readImage(file) {
+        if (file.size > MAX_IMAGE_BYTES) {
+          toast('Image too large — keep it under ' + Math.round(MAX_IMAGE_BYTES/1024/1024) + ' MB', 'error');
+          return;
+        }
+        if (!supa && file.size > 700 * 1024) {
+          toast('Local mode: large images may fill browser storage. Configure Supabase to share.', '');
+        }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          imageData = ev.target.result;
+          upload.classList.add('has-image');
+          upload.innerHTML = `<img src="${imageData}"><input type="file" id="f-image" accept="image/*" style="display:none;">`;
+          const newInput = upload.querySelector('input');
+          newInput.onchange = (e) => { const f = e.target.files[0]; if (f) readImage(f); };
+          upload.onclick = () => newInput.click();
+        };
+        reader.readAsDataURL(file);
+      }
+
+      document.getElementById('claimBtn').onclick = async () => {
+        const title = document.getElementById('f-title').value.trim();
+        const link = document.getElementById('f-link').value.trim();
+        const color = document.getElementById('f-color').value;
+        if (!title) { toast('Title is required', 'error'); return; }
+        if (link && !/^https?:\/\//i.test(link)) {
+          toast('Link must start with http:// or https://', 'error'); return;
+        }
+        const btn = document.getElementById('claimBtn');
+        // If the user has a demo wallet connected, charge it
+        if (mode === 'demo' && walletAddress) {
+          const cost = existing ? 0.002 : BASE_PRICE;
+          if (!spendDemoSol(cost + GAS_ESTIMATE)) return;
+        }
+        btn.disabled = true; btn.textContent = 'Working…';
+        try {
+          if (mode === 'demo') {
+            const key = `${selected.x},${selected.y}`;
+            const owner = walletAddress || ('Demo' + randAddr().slice(4));
+            const ts = existing ? existing.ts : Date.now();
+            if (supa) {
+              btn.textContent = imageData ? 'Uploading image…' : 'Saving…';
+              let imageUrl = existing && existing.image && imageData === existing.image ? existing.image : null;
+              if (imageData && imageData.startsWith('data:')) {
+                imageUrl = await uploadImageToSupabase(selected.x, selected.y, imageData);
+              } else if (imageData && !imageData.startsWith('data:')) {
+                imageUrl = imageData;
+              }
+              btn.textContent = 'Saving…';
+              const row = {
+                x: selected.x, y: selected.y, title, link, color,
+                image_url: imageUrl, owner, ts
+              };
+              const { error } = await supa.from('tiles').upsert(row);
+              if (error) throw new Error(error.message);
+              tiles[key] = { owner, title, link, color, image: imageUrl, ts };
+              if (imageUrl) { delete imageCache[imageUrl]; getImage(imageUrl); }
+              render(); updateStats(); showPanel();
+              toast(existing ? 'Tile updated for everyone' : 'Tile claimed — visible to all visitors', 'success');
+            } else {
+              await new Promise(r => setTimeout(r, 280));
+              tiles[key] = { owner, title, link, color, image: imageData, ts };
+              if (imageData) getImage(imageData);
+              saveLocal();
+              render(); updateStats(); showPanel();
+              toast(existing ? 'Tile updated (local)' : 'Tile claimed (local only)', 'success');
+            }
+          } else {
+            if (!walletAddress) { toast('Connect your Solana wallet first', 'error'); return; }
+            toast('Live (on-chain) flow — deploy the Anchor program first (see README)', 'error');
+          }
+        } catch (err) {
+          console.error(err);
+          toast(err && err.message ? err.message : 'Transaction failed', 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    }
+
+    // ============================================================
+    // MULTI-TILE BLOCK CLAIM
+    // ============================================================
+    function showBlockPanel() {
+      const { x1, y1, x2, y2 } = selectedBlock;
+      const w = x2 - x1 + 1, h = y2 - y1 + 1, count = w * h;
+      let owned = 0;
+      for (let x = x1; x <= x2; x++) {
+        for (let y = y1; y <= y2; y++) {
+          if (tiles[`${x},${y}`]) owned++;
+        }
+      }
+      document.getElementById('panelTitle').textContent = `Block ${w}×${h} · ${count} tiles`;
+      document.getElementById('panelSub').textContent =
+        owned === 0
+          ? `All ${count} tiles available · one image stretched across the block`
+          : `${owned} tile${owned > 1 ? 's' : ''} already owned · pick a different block`;
+
+      if (owned > 0) {
+        document.getElementById('panelBody').innerHTML = `
+          <div class="empty-state" style="padding:24px 8px;">
+            <div style="font-size:42px;line-height:1;margin-bottom:8px;">🚫</div>
+            <div style="font-weight:700;color:var(--text);margin-bottom:6px;">${owned} tile${owned > 1 ? 's are' : ' is'} already claimed</div>
+            <div>Drag a rectangle over empty space only — the magenta shading shows tiles you can't include.</div>
+            <button class="submit-btn secondary" id="clearBlockBtn" style="margin-top:16px;">Try again</button>
+          </div>
+        `;
+        document.getElementById('clearBlockBtn').onclick = () => {
+          selectedBlock = null;
+          render();
+          document.getElementById('panelTitle').textContent = 'Pick a tile';
+          document.getElementById('panelSub').textContent = 'Click a tile, or drag to claim a block.';
+          renderEmptyState();
+        };
+        return;
+      }
+      showBlockBuyForm(count, w, h);
+    }
+
+    function showBlockBuyForm(count, w, h) {
+      const totalPrice = (count * BASE_PRICE).toFixed(3);
+      const body = document.getElementById('panelBody');
+      body.innerHTML = `
+        <div class="buy-form">
+          <div style="display:flex;justify-content:space-between;align-items:center;background:var(--surface-2);padding:10px 12px;border-radius:10px;margin-bottom:6px;font-size:12px;color:var(--muted);border:1px solid var(--border);">
+            <span>Block size</span>
+            <b style="color:var(--text);font-size:14px;">${w} × ${h} = ${count} tiles</b>
+          </div>
+          <label>Title</label>
+          <input id="f-title" type="text" placeholder="My project" maxlength="60">
+          <label>Link (URL)</label>
+          <input id="f-link" type="url" placeholder="https://example.com">
+          <label>Fallback color</label>
+          <input id="f-color" type="color" value="#14E5BE">
+          <label>Image (stretched across the whole block)</label>
+          <div class="upload-zone" id="uploadZone">
+            <span>Click or drop an image · ratio should match ${w}:${h}</span>
+            <input type="file" id="f-image" accept="image/*" style="display:none;">
+          </div>
+          <div class="price-box">
+            <div>
+              <div class="label">Total price</div>
+              <div class="amount"><span>${totalPrice}</span> SOL</div>
+            </div>
+            <div class="right">${count} × ${BASE_PRICE} SOL<br>+ ~${GAS_ESTIMATE} SOL fee</div>
+          </div>
+          <button class="submit-btn" id="claimBlockBtn">
+            ${mode === 'demo' ? `Claim ${count} tiles` : `Claim ${count} tiles with SOL`}
+          </button>
+          <button class="submit-btn secondary" id="cancelBlockBtn">Cancel</button>
+        </div>
+      `;
+      let imageData = null;
+      const upload = document.getElementById('uploadZone');
+      const fileInput = document.getElementById('f-image');
+      upload.onclick = () => fileInput.click();
+      upload.ondragover = (e) => { e.preventDefault(); upload.style.background = 'rgba(20,229,190,0.06)'; };
+      upload.ondragleave = () => { upload.style.background = ''; };
+      upload.ondrop = (e) => {
+        e.preventDefault(); upload.style.background = '';
+        const f = e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) readImage(f);
+      };
+      fileInput.onchange = (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) readImage(f);
+      };
+      function readImage(file) {
+        if (file.size > MAX_IMAGE_BYTES) {
+          toast('Image too large — keep it under ' + Math.round(MAX_IMAGE_BYTES/1024/1024) + ' MB', 'error');
+          return;
+        }
+        if (!supa && file.size > 700 * 1024) {
+          toast('Local mode: large images may fill browser storage. Configure Supabase to share.', '');
+        }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          imageData = ev.target.result;
+          upload.classList.add('has-image');
+          upload.innerHTML = `<img src="${imageData}" style="aspect-ratio:${w}/${h};">`;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      document.getElementById('cancelBlockBtn').onclick = () => {
+        selectedBlock = null;
+        render();
+        document.getElementById('panelTitle').textContent = 'Pick a tile';
+        document.getElementById('panelSub').textContent = 'Click a tile, or drag to claim a block.';
+        renderEmptyState();
+      };
+
+      document.getElementById('claimBlockBtn').onclick = async () => {
+        const title = document.getElementById('f-title').value.trim();
+        const link = document.getElementById('f-link').value.trim();
+        const color = document.getElementById('f-color').value;
+        if (!title) { toast('Title is required', 'error'); return; }
+        if (link && !/^https?:\/\//i.test(link)) {
+          toast('Link must start with http:// or https://', 'error'); return;
+        }
+        const btn = document.getElementById('claimBlockBtn');
+        // Charge the demo wallet if connected
+        if (mode === 'demo' && walletAddress) {
+          if (!spendDemoSol(count * BASE_PRICE + GAS_ESTIMATE)) return;
+        }
+        btn.disabled = true; btn.textContent = 'Working…';
+        try {
+          if (mode === 'demo') {
+            const { x1, y1, x2, y2 } = selectedBlock;
+            const owner = walletAddress || ('Demo' + randAddr().slice(4));
+            const ts = Date.now();
+            const block = { x1, y1, x2, y2 };
+
+            let imageUrl = imageData;
+            if (supa && imageData && imageData.startsWith('data:')) {
+              btn.textContent = 'Uploading image…';
+              imageUrl = await uploadImageToSupabase(x1, y1, imageData);
+            }
+            btn.textContent = 'Saving…';
+
+            const rows = [];
+            for (let x = x1; x <= x2; x++) {
+              for (let y = y1; y <= y2; y++) {
+                rows.push({
+                  x, y, title, link, color,
+                  image_url: imageUrl || null,
+                  owner, ts,
+                  block_x1: x1, block_y1: y1, block_x2: x2, block_y2: y2
+                });
+              }
+            }
+
+            if (supa) {
+              const batch = 200;
+              for (let i = 0; i < rows.length; i += batch) {
+                const { error } = await supa.from('tiles').upsert(rows.slice(i, i + batch));
+                if (error) throw new Error(error.message);
+              }
+              for (const r of rows) {
+                tiles[`${r.x},${r.y}`] = {
+                  owner, title, link, color, image: imageUrl || null, ts, block
+                };
+              }
+              if (imageUrl) { delete imageCache[imageUrl]; getImage(imageUrl); }
+              render(); updateStats();
+              toast(`Claimed ${rows.length} tiles for everyone`, 'success');
+            } else {
+              await new Promise(r => setTimeout(r, 300));
+              for (const r of rows) {
+                tiles[`${r.x},${r.y}`] = {
+                  owner, title, link, color, image: imageData || null, ts, block
+                };
+              }
+              if (imageData) getImage(imageData);
+              saveLocal();
+              render(); updateStats();
+              toast(`Claimed ${rows.length} tiles (local only)`, 'success');
+            }
+            selectedBlock = null;
+            render();
+            document.getElementById('panelTitle').textContent = 'Pick a tile';
+            document.getElementById('panelSub').textContent = 'Click a tile, or drag to claim a block.';
+            renderEmptyState();
+          } else {
+            if (!walletAddress) { toast('Connect your Solana wallet first', 'error'); return; }
+            toast('On-chain block claim — deploy the Anchor program first (see README)', 'error');
+          }
+        } catch (err) {
+          console.error(err);
+          toast(err && err.message ? err.message : 'Claim failed', 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    }
+
+    // ============================================================
+    // SOLANA WALLET — Phantom / Solflare / Backpack
+    // ============================================================
+    function detectWallets() {
+      const list = [];
+      if (window.phantom && window.phantom.solana && window.phantom.solana.isPhantom) {
+        list.push({ key: 'phantom', name: 'Phantom', icon: '👻', provider: window.phantom.solana, url: 'https://phantom.com' });
+      }
+      if (window.solflare && window.solflare.isSolflare) {
+        list.push({ key: 'solflare', name: 'Solflare', icon: '☀️', provider: window.solflare, url: 'https://solflare.com' });
+      }
+      if (window.backpack && window.backpack.isBackpack) {
+        list.push({ key: 'backpack', name: 'Backpack', icon: '🎒', provider: window.backpack, url: 'https://backpack.app' });
+      }
+      return list;
+    }
+
+    function openWalletPicker() {
+      const installed = detectWallets();
+      const overlay = document.createElement('div');
+      overlay.className = 'modal-overlay';
+      const fallback = [
+        { name: 'Phantom',  icon: '👻', url: 'https://phantom.com' },
+        { name: 'Solflare', icon: '☀️', url: 'https://solflare.com' },
+        { name: 'Backpack', icon: '🎒', url: 'https://backpack.app' }
+      ];
+      const installedKeys = new Set(installed.map(w => w.name));
+      const notInstalled = fallback.filter(w => !installedKeys.has(w.name));
+      overlay.innerHTML = `
+        <div class="modal">
+          <h3>Connect Solana wallet</h3>
+          <p>Pick a wallet to sign transactions on Solana.</p>
+          <div class="wallet-list">
+            ${installed.map(w => `
+              <div class="wallet-option" data-key="${w.key}">
+                <div class="icon">${w.icon}</div>
+                <div class="name">${w.name}</div>
+                <div class="meta">Detected</div>
+              </div>`).join('')}
+            ${notInstalled.map(w => `
+              <a class="wallet-option" href="${w.url}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;">
+                <div class="icon">${w.icon}</div>
+                <div class="name">${w.name}</div>
+                <div class="meta" style="color:var(--purple);">Install ↗</div>
+              </a>`).join('')}
+          </div>
+          <button class="close">Cancel</button>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+      overlay.querySelector('.close').onclick = () => overlay.remove();
+      overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+      overlay.querySelectorAll('.wallet-option[data-key]').forEach(el => {
+        el.onclick = async () => {
+          const key = el.dataset.key;
+          const wallet = installed.find(w => w.key === key);
+          overlay.remove();
+          try {
+            const resp = await wallet.provider.connect();
+            walletAddress = (resp && resp.publicKey ? resp.publicKey.toString()
+              : wallet.provider.publicKey && wallet.provider.publicKey.toString());
+            walletProvider = wallet.provider;
+            updateWalletButton();
+            refreshChatLock();
+            toast(`${wallet.name} connected`, 'success');
+            if (selected) showPanel();
+          } catch (e) {
+            console.error(e);
+            toast(e && e.message ? e.message : 'Connection rejected', 'error');
+          }
+        };
+      });
+    }
+
+    function updateWalletButton() {
+      const btn = document.getElementById('walletBtn');
+      const pill = document.getElementById('balancePill');
+      const bal = document.getElementById('balanceVal');
+      if (walletAddress) {
+        btn.classList.add('connected');
+        btn.textContent = shortAddr(walletAddress);
+        if (mode === 'demo') {
+          pill.style.display = 'inline-flex';
+          bal.textContent = walletBalance.toFixed(3) + ' SOL';
+        } else {
+          pill.style.display = 'none';
+        }
+      } else {
+        btn.classList.remove('connected');
+        btn.textContent = 'Connect Wallet';
+        pill.style.display = 'none';
+      }
+    }
+
+    // Try to spend SOL from the demo wallet. Returns true on success.
+    function spendDemoSol(cost) {
+      if (walletBalance < cost) {
+        toast(`Not enough SOL. Need ${cost.toFixed(3)}, have ${walletBalance.toFixed(3)}. Reconnect wallet to refill.`, 'error');
+        return false;
+      }
+      walletBalance = Math.max(0, walletBalance - cost);
+      updateWalletButton();
+      return true;
+    }
+
+    document.getElementById('walletBtn').onclick = async () => {
+      if (mode === 'demo') {
+        if (walletAddress) {
+          walletAddress = null; walletProvider = null;
+          walletBalance = 0;
+          updateWalletButton();
+          toast('Wallet disconnected', '');
+        } else {
+          walletAddress = randAddr();
+          walletBalance = DEMO_BALANCE;
+          updateWalletButton();
+          toast(`Demo wallet connected · ${DEMO_BALANCE} SOL granted`, 'success');
+        }
+        refreshChatLock();
+        if (selected) showPanel();
+        return;
+      }
+      // live mode
+      if (walletAddress && walletProvider) {
+        try { await walletProvider.disconnect(); } catch(e){}
+        walletAddress = null; walletProvider = null;
+        updateWalletButton();
+        refreshChatLock();
+        return;
+      }
+      openWalletPicker();
+    };
+
+    // ============================================================
+    // MODE TOGGLE
+    // ============================================================
+    document.querySelectorAll('.mode-toggle button').forEach(b => {
+      b.onclick = () => {
+        if (b.classList.contains('active')) return;
+        document.querySelectorAll('.mode-toggle button').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        mode = b.dataset.mode;
+        const tag = document.getElementById('modeTag');
+        tag.textContent = mode.toUpperCase();
+        tag.classList.toggle('live', mode === 'live');
+        walletAddress = null; walletProvider = null; walletBalance = 0;
+        updateWalletButton();
+        refreshChatLock();
+        selected = null; selectedBlock = null;
+        document.getElementById('panelTitle').textContent = 'Pick a tile';
+        document.getElementById('panelSub').textContent = mode === 'demo'
+          ? 'Click any cell on the board to begin.'
+          : 'Live mode · tiles read from Solana program';
+        loadTiles();
+        renderEmptyState();
+      };
+    });
+
+    function renderEmptyState() {
+      const body = document.getElementById('panelBody');
+      body.innerHTML = `
+        <div class="empty-state">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <path d="M3 9h18M9 3v18"/>
+          </svg>
+          ${mode === 'demo'
+            ? 'Try claiming any empty cell — no wallet needed in demo mode.'
+            : 'Connect your Solana wallet (Phantom, Solflare, Backpack) to claim a tile on-chain.'}
+        </div>
+      `;
+    }
+
+    // ============================================================
+    // HELPERS
+    // ============================================================
+    function escapeHtml(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function escapeAttr(s) { return escapeHtml(s); }
+    function shortAddr(a) {
+      if (!a) return '—';
+      if (a.length <= 12) return a;
+      return a.slice(0, 4) + '…' + a.slice(-4);
+    }
+    function updateStats() {
+      const owned = Object.keys(tiles).length;
+      document.getElementById('ownedCount').textContent = owned.toLocaleString();
+      document.getElementById('availCount').textContent = (GRID*GRID - owned).toLocaleString();
+    }
+    function toast(msg, type) {
+      const el = document.createElement('div');
+      el.className = 'toast ' + (type || '');
+      el.textContent = msg;
+      document.body.appendChild(el);
+      setTimeout(() => {
+        el.style.transition = 'opacity 0.2s, transform 0.2s';
+        el.style.opacity = '0';
+        el.style.transform = 'translate(-50%, 8px)';
+        setTimeout(() => el.remove(), 220);
+      }, 2200);
+    }
+
+    window.SOLBOARD = { reset: resetDemo, tiles: () => tiles };
+
+    // ============================================================
+    // BACKGROUND — interactive 3D wireframe wave (Three.js)
+    // ============================================================
+    function initBackground() {
+      const canvas = document.getElementById('bg-canvas');
+      if (!canvas || !window.THREE) {
+        // Three.js failed to load — fall back to a solid dark page
+        if (canvas) canvas.style.display = 'none';
+        return;
+      }
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 200);
+      camera.position.set(0, 6, 18);
+      camera.lookAt(0, 0, 0);
+
+      const renderer = new THREE.WebGLRenderer({
+        canvas: canvas,
+        alpha: true,
+        antialias: true,
+        powerPreference: 'low-power'
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+
+      // Wireframe wave plane
+      const SEG = window.innerWidth < 700 ? 40 : 56;
+      const geometry = new THREE.PlaneGeometry(70, 70, SEG, SEG);
+
+      const material = new THREE.ShaderMaterial({
+        uniforms: {
+          uColorA: { value: new THREE.Color('#14E5BE') },
+          uColorB: { value: new THREE.Color('#5B89E6') },
+          uColorC: { value: new THREE.Color('#A855F7') },
+        },
+        vertexShader: `
+          varying float vH;
+          varying vec2 vUv;
+          void main() {
+            vH = position.z;
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uColorA;
+          uniform vec3 uColorB;
+          uniform vec3 uColorC;
+          varying float vH;
+          varying vec2 vUv;
+          void main() {
+            vec3 color = mix(uColorA, uColorB, vUv.x);
+            color = mix(color, uColorC, vUv.y);
+            // Brighter peaks, less crushed troughs
+            float h = clamp(vH * 0.45 + 0.55, 0.0, 1.0);
+            color = mix(color * 1.0, color * 1.9, h);
+            // Gentle saturation lift on highlights
+            float lift = smoothstep(0.6, 1.0, h);
+            color += vec3(0.12, 0.08, 0.18) * lift;
+            // Radial fade — wider reach, slower drop-off
+            float d = length(vUv - 0.5) * 1.55;
+            float alpha = smoothstep(1.1, 0.05, d) * 0.92;
+            gl_FragColor = vec4(color, alpha);
+          }
+        `,
+        wireframe: true,
+        transparent: true,
+        depthWrite: false,
+      });
+
+      const wave = new THREE.Mesh(geometry, material);
+      wave.rotation.x = -Math.PI / 2.4;
+      scene.add(wave);
+
+      // Mouse-tracked rippling
+      let targetMX = 0, targetMY = 0;
+      let mx = 0, my = 0;
+      window.addEventListener('mousemove', (e) => {
+        targetMX = (e.clientX / window.innerWidth)  * 2 - 1;
+        targetMY = (e.clientY / window.innerHeight) * 2 - 1;
+      });
+      // touch support
+      window.addEventListener('touchmove', (e) => {
+        if (e.touches && e.touches[0]) {
+          targetMX = (e.touches[0].clientX / window.innerWidth)  * 2 - 1;
+          targetMY = (e.touches[0].clientY / window.innerHeight) * 2 - 1;
+        }
+      }, { passive: true });
+
+      const positions = geometry.attributes.position.array;
+      const basePos = new Float32Array(positions);
+      let t = 0;
+
+      // Visibility-based pause (don't render when tab hidden — saves battery)
+      let active = true;
+      document.addEventListener('visibilitychange', () => { active = !document.hidden; if (active) tick(); });
+
+      function tick() {
+        if (!active) return;
+        t += 0.014;
+        mx += (targetMX - mx) * 0.05;
+        my += (targetMY - my) * 0.05;
+
+        // Mouse position projected onto the plane (rough world coords)
+        const mxw = mx * 18;
+        const myw = -my * 18;
+
+        for (let i = 0; i < positions.length; i += 3) {
+          const x = basePos[i];
+          const y = basePos[i + 1];
+          // Layered sine waves
+          const w1 = Math.sin(x * 0.22 + t * 1.2) * 0.7;
+          const w2 = Math.cos(y * 0.28 + t * 0.9) * 0.6;
+          const w3 = Math.sin((x + y) * 0.16 + t * 0.7) * 0.45;
+          // Mouse ripple — cosine wave fading off with distance
+          const dx = x - mxw;
+          const dy = y - myw;
+          const r = Math.sqrt(dx * dx + dy * dy);
+          const ripple = Math.cos(r * 0.55 - t * 2.4) * Math.exp(-r * 0.09) * 1.6;
+          positions[i + 2] = w1 + w2 + w3 + ripple;
+        }
+        geometry.attributes.position.needsUpdate = true;
+
+        // Gentle camera + plane parallax
+        camera.position.x = mx * 3.5;
+        camera.position.y = 6 - my * 2.5;
+        camera.lookAt(0, 0, 0);
+        wave.rotation.z = mx * 0.04;
+
+        renderer.render(scene, camera);
+        requestAnimationFrame(tick);
+      }
+      tick();
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight, false);
+      });
+    }
+
+    // ============================================================
+    // DOCS / ROADMAP MODAL
+    // ============================================================
+    function openDocs(tab) {
+      tab = tab || 'overview';
+      const overlay = document.createElement('div');
+      overlay.className = 'modal-overlay';
+      overlay.innerHTML = `
+        <div class="modal docs-modal">
+          <div class="docs-tabs">
+            <button data-tab="overview">Overview</button>
+            <button data-tab="roadmap">Roadmap</button>
+            <button data-tab="stage">Stage <span class="new-dot"></span></button>
+            <button data-tab="how">How it works</button>
+            <button data-tab="faq">FAQ</button>
+            <button class="docs-close">Close ✕</button>
+          </div>
+          <div class="docs-content" id="docsContent"></div>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+
+      function render(t) {
+        overlay.querySelectorAll('.docs-tabs button[data-tab]').forEach(b => {
+          b.classList.toggle('active', b.dataset.tab === t);
+        });
+        const body = overlay.querySelector('#docsContent');
+        body.scrollTop = 0;
+        body.innerHTML = TABS[t] || '';
+      }
+      overlay.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => render(b.dataset.tab));
+      overlay.querySelector('.docs-close').onclick = () => overlay.remove();
+      overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+      document.addEventListener('keydown', function esc(e) {
+        if (e.key === 'Escape') { overlay.remove(); document.removeEventListener('keydown', esc); }
+      });
+      render(tab);
+    }
+
+    const TABS = {
+      overview: `
+        <h1><span class="gradient">SOLBOARD</span> — Push your ads on-chain.</h1>
+        <p>A 50×50 bulletin board on Solana. Claim tiles, customize with image + link + color, and direct attention to your project. Inspired by the Million Dollar Homepage but native to Solana, with Phantom / Solflare / Backpack wallet support.</p>
+        <div class="stat-grid">
+          <div class="stat-card"><div class="v">2,500</div><div class="k">Total tiles</div></div>
+          <div class="stat-card"><div class="v">0.01 SOL</div><div class="k">Floor price</div></div>
+          <div class="stat-card"><div class="v">5 MB</div><div class="k">Max image</div></div>
+          <div class="stat-card"><div class="v">Phantom +2</div><div class="k">Wallets</div></div>
+        </div>
+        <h2>What you get</h2>
+        <ul>
+          <li><b>Drag-to-claim blocks</b> — Shift+drag (or use the select tool) to claim a rectangular block of tiles with one image stretched across it.</li>
+          <li><b>Shared demo</b> — every visitor sees the same board in realtime via Supabase. Claims, edits, and image uploads broadcast over WebSockets.</li>
+          <li><b>Phantom / Solflare / Backpack</b> — native Solana wallet picker, with installation links for wallets you don't have yet.</li>
+          <li><b>Per-tile NFT-style ownership</b> — each tile is a PDA on Solana, owned by the wallet that claimed it. Transferable.</li>
+          <li><b>Solana Stage 🎙️ — DEMO NEXT WEEK</b> — your tile becomes a live on-stream sponsor card during our weekly podcast. <a href="#" onclick="event.preventDefault();document.querySelector('.docs-tabs button[data-tab=stage]').click();">Read more →</a></li>
+        </ul>
+        <h2>Links</h2>
+        <p>
+          <a href="https://pump.fun" target="_blank">Buy $SOLBOARD on pump.fun ↗</a><br>
+          <a href="https://x.com/solboardfun" target="_blank">@solboardfun on X ↗</a><br>
+          <a href="https://t.me/solboardfun" target="_blank">Telegram community ↗</a><br>
+          <a href="https://github.com/solboardfun" target="_blank">GitHub · github.com/solboardfun ↗</a>
+        </p>
+        <h2>Powered by Solana Incubator</h2>
+        <p>SOLBOARD is part of the Solana Incubator program. Learn more about the incubator at <a href="https://incubator.solanalabs.com" target="_blank">incubator.solanalabs.com</a> and read the announcement <a href="https://x.com/incubator/status/2053871208060313604?s=20" target="_blank">on X</a>.</p>
+      `,
+      roadmap: `
+        <h1>Roadmap</h1>
+        <div class="countdown"><span class="dot"></span>Mainnet drops next week</div>
+        <p>We're shipping in three short phases. Phase 1 and 2 are live right now — Phase 3 (mainnet) is queued for next week.</p>
+        <div class="roadmap">
+
+          <div class="phase now">
+            <div class="marker">✓</div>
+            <div class="body">
+              <div class="head"><h3>Phase 1 — Demo Mode</h3><span class="badge">LIVE NOW</span></div>
+              <p>Shared, public demo board. No wallet required. 18 Solana ecosystem projects pre-seeded so the board feels alive on first visit.</p>
+              <ul>
+                <li>Free Supabase backend, realtime updates across all visitors</li>
+                <li>Image uploads up to 5 MB</li>
+                <li>Drag-select for block claims with single image</li>
+                <li>Mock wallet with 10 SOL allowance for testing the full flow</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="phase now">
+            <div class="marker">🧪</div>
+            <div class="body">
+              <div class="head"><h3>Phase 2 — Beta Test</h3><span class="badge">LIVE NOW</span></div>
+              <p>Invite-only stress test on Solana devnet. We're hardening the on-chain flow with real-but-fake SOL before the mainnet drop.</p>
+              <ul>
+                <li>Devnet program deployed; community wallets connected</li>
+                <li>Per-tile claim and block-claim transactions verified</li>
+                <li>Treasury accounting and fee splits audited</li>
+                <li>Front-running and RLS edge cases shaken out</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="phase soon">
+            <div class="marker">🚀</div>
+            <div class="body">
+              <div class="head"><h3>Phase 3 — Mainnet Launch</h3><span class="badge">NEXT WEEK</span></div>
+              <p>Massive mainnet drop. Real SOL on the line, real ad slots up for grabs, public treasury live. Everything you've played with in Phase 1 + 2 starts settling on Solana mainnet-beta.</p>
+              <ul>
+                <li>Anchor program deployed to mainnet-beta</li>
+                <li>0.01 SOL per tile · 0.002 SOL update fee</li>
+                <li>Phantom / Solflare / Backpack wallets supported on day one</li>
+                <li>Premium RPC (Helius) for low-latency confirmations</li>
+                <li>$SOLBOARD token launches on <a href="https://pump.fun" target="_blank">pump.fun</a> alongside</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="phase soon">
+            <div class="marker">🎙️</div>
+            <div class="body">
+              <div class="head"><h3>Phase 4 — Solana Stage</h3><span class="badge">DEMO NEXT WEEK</span></div>
+              <p>Live podcast + streaming platform layered on top of SOLBOARD. Every tile becomes an active broadcast slot — your image and link show up on screen during shows, not just in the page background.</p>
+              <ul>
+                <li>Weekly Solana ecosystem podcast on X Spaces + YouTube live</li>
+                <li>Tile artwork rotates as lower-third overlays during episodes</li>
+                <li>Larger tiles get longer airtime; headline-sponsor slot lockable per show</li>
+                <li>Replay archive keeps your ad airing on every re-watch</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="phase future">
+            <div class="marker">✨</div>
+            <div class="body">
+              <div class="head"><h3>Beyond</h3><span class="badge">FUTURE</span></div>
+              <ul>
+                <li>Bulk-claim instruction (claim a block in one transaction instead of N)</li>
+                <li>Metaplex NFT wrapper — tiles trade on Magic Eden and Tensor</li>
+                <li>Tile rental / auto-release after N days</li>
+                <li>Public sales analytics dashboard</li>
+                <li>Mobile-first layout with native share sheets</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      `,
+      how: `
+        <h1>How it works</h1>
+        <h2>The board</h2>
+        <p>The grid is 50×50, totaling 2,500 tiles. Each tile is a one-pixel-wide unit (visually 20×20px) that you can paint a color, upload an image to, and attach a clickable link.</p>
+        <h2>Claiming</h2>
+        <p>Click an empty tile to claim it for <code>0.01 SOL</code>. Or hold <code>Shift</code> and drag (or toggle the select tool, bottom-left) to claim a rectangular block. One image is stretched across the whole block — each cell renders its own slice. Magenta shading during drag means a tile is already taken.</p>
+        <h2>Owning a tile</h2>
+        <p>The wallet that claims a tile owns it. Owners can update title / link / color / image (for a small <code>0.002 SOL</code> fee) or transfer ownership to another wallet. On mainnet, each tile is a PDA on Solana derived from <code>("tile", x, y)</code>.</p>
+        <h2>Storage</h2>
+        <p>Tile metadata + ownership lives on-chain. Images are stored on Supabase (during demo + beta) and will move to <a href="https://web3.storage" target="_blank">IPFS via web3.storage</a> for mainnet. The on-chain record only stores the URL, not the bytes.</p>
+        <h2>Wallets</h2>
+        <p>Click <b>Connect Wallet</b> in the top-right — the picker shows installed Solana wallets (Phantom 👻, Solflare ☀️, Backpack 🎒) and links to install the ones you don't have. In demo mode you get a mock wallet with <code>10 SOL</code> so you can simulate the full flow.</p>
+      `,
+      stage: `
+        <h1>Solana Stage <span class="gradient">🎙️</span></h1>
+        <div class="countdown"><span class="dot"></span>First demo airs next week</div>
+        <p>A live podcast + streaming platform layered on top of SOLBOARD. Every tile on the board becomes an active broadcast slot — your image and link show on screen during the show, not just in the page background. Passive ad space turns into active reach.</p>
+
+        <h2>How it works</h2>
+        <ul>
+          <li><b>Weekly Solana ecosystem podcast</b> — hosted on X Spaces + restreamed to YouTube Live</li>
+          <li><b>Lower-third sponsor overlay</b> — your tile artwork rotates onto the screen during the show, with your link as a tap-through QR</li>
+          <li><b>Airtime weighted by tile size</b> — a 1×1 gets a few seconds; a 5×3 block gets a headline rotation</li>
+          <li><b>Headline Sponsor lock</b> — pay extra SOL to be the sole sponsor card for an entire episode</li>
+          <li><b>Replay archive</b> — overlays bake into the recording, so your ad keeps airing on every re-watch</li>
+        </ul>
+
+        <h2>Why this matters</h2>
+        <p>A tile on the SOLBOARD page reaches every visitor who happens to look. A tile that ALSO shows on a podcast watched by thousands of Solana-native viewers reaches a much warmer audience — people specifically tuned into the ecosystem. You don't need to make any new content. Your existing tile just gets a new surface to live on.</p>
+
+        <h2>Episode 1 — coming next week</h2>
+        <div class="card">
+          <p style="margin-bottom:6px;"><b style="color:var(--teal);">Live with Solana founders</b></p>
+          <p>The first Stage episode airs alongside the mainnet launch. We'll be live with a rotating panel of Solana ecosystem founders. The SOLBOARD will be visible on screen the entire show — every claimed tile becomes a sponsor that episode.</p>
+        </div>
+
+        <h2>Pricing (proposed)</h2>
+        <div class="stat-grid">
+          <div class="stat-card"><div class="v">Free</div><div class="k">Tile owners get baseline rotation</div></div>
+          <div class="stat-card"><div class="v">0.05 SOL</div><div class="k">Per extra minute of airtime</div></div>
+          <div class="stat-card"><div class="v">2 SOL</div><div class="k">Headline Sponsor (whole episode)</div></div>
+        </div>
+        <p style="font-size:11px;color:var(--muted);margin-top:8px;">Final pricing locks in with the demo. Numbers above are the working draft.</p>
+
+        <h2>Want to sponsor Episode 1?</h2>
+        <p>DM us on <a href="https://x.com/solboardfun" target="_blank">@solboardfun</a> or hop into <a href="https://t.me/solboardfun" target="_blank">Telegram</a>. Headline Sponsor slot for the launch episode is first-come, first-served.</p>
+      `,
+      faq: `
+        <h1>FAQ</h1>
+        <h2>What is Solana Stage?</h2>
+        <p>A live podcast + streaming platform we're launching alongside mainnet. Every SOLBOARD tile becomes an on-stream sponsor card during the show. See the <a href="#" onclick="event.preventDefault();document.querySelector('.docs-tabs button[data-tab=stage]').click();">Stage tab</a> for details. First demo airs next week.</p>
+        <h2>Do I need a wallet to play with the demo?</h2>
+        <p>No. The demo runs without a wallet — just click empty tiles. Or click <b>Connect Wallet</b> to get a mock account with 10 SOL and try the full claim/charge flow.</p>
+        <h2>Is the demo shared across visitors?</h2>
+        <p>Yes, if the host has configured the Supabase backend (see <code>DEPLOY.md</code>). Every claim broadcasts to every connected browser in realtime. If Supabase isn't configured, the demo falls back to local-only storage in your own browser.</p>
+        <h2>When does mainnet go live?</h2>
+        <p>Next week. The Anchor program is deployed and audited on devnet (Phase 2). Final mainnet deploy + treasury initialization happens on launch day.</p>
+        <h2>How much does a tile cost?</h2>
+        <p>0.01 SOL per tile + ~0.000005 SOL network fee. A 3×3 block costs 0.09 SOL. Updating a tile you already own is 0.002 SOL.</p>
+        <h2>What if I want to delete a tile or take it down?</h2>
+        <p>Owners can update content at any time (replace with a blank image / color). True deletion isn't supported on-chain — the tile remains owned by your wallet, you just stop pointing it anywhere.</p>
+        <h2>Can I trade my tile?</h2>
+        <p>Yes — the <code>transferTile</code> instruction on the Solana program assigns ownership to another wallet. A Metaplex NFT wrapper is coming so tiles trade on Magic Eden and Tensor.</p>
+        <h2>How is this different from TONboard / the original SegMint?</h2>
+        <p>Same idea (Million Dollar Homepage descendants), different chain. SOLBOARD is built specifically for Solana — lower fees, faster confirms, Phantom-native UX, and a $SOLBOARD token on <a href="https://pump.fun" target="_blank">pump.fun</a>.</p>
+      `
+    };
+
+    document.getElementById('docsBtn').onclick = () => openDocs('overview');
+
+    // ============================================================
+    // SOLANA STAGE — TV "coming soon" overlay
+    // ============================================================
+    function openStage() {
+      const overlay = document.createElement('div');
+      overlay.className = 'stage-overlay';
+      overlay.innerHTML = `
+        <button class="close-x" title="Close">✕</button>
+        <div class="tv-frame">
+          <div class="tv-screen" id="tvScreen">
+            <div class="tv-static-bg"></div>
+            <canvas id="tv-noise"></canvas>
+            <div class="tv-rec"><span class="dot"></span>REC · LIVE</div>
+            <div class="tv-ch">CH 01 · SOLBOARD</div>
+            <div class="tv-content">
+              <div class="tv-soon">SOON</div>
+              <div class="tv-caption">Solana Stage · Tune in next week</div>
+            </div>
+          </div>
+        </div>
+        <div class="tv-channels">
+          <button class="live" data-ch="01">CH 01 · LIVE</button>
+          <button data-ch="02">CH 02 · STATIC</button>
+          <button data-ch="03">CH 03 · OFFLINE</button>
+          <button data-ch="04">CH 04 · OFFLINE</button>
+        </div>
+        <div class="tv-meta">
+          <h2>The Solana Stage</h2>
+          <p>A live podcast where every SOLBOARD tile becomes an on-stream sponsor card. Episode 1 airs next week, live with Solana ecosystem founders. Your tile shows up on screen the whole show.</p>
+        </div>
+        <div class="tv-cta">
+          <a class="primary" href="https://x.com/solboardfun" target="_blank">Follow on X →</a>
+          <a class="secondary" href="https://t.me/solboardfun" target="_blank">Join Telegram</a>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+
+      // Interactive TV — clicking the screen flickers / channels switch
+      const tvScreen = overlay.querySelector('#tvScreen');
+      const tvContent = overlay.querySelector('.tv-content');
+      const channels = overlay.querySelectorAll('.tv-channels button');
+      const captions = ['Solana Stage · Tune in next week', 'No signal · check back next week', 'This channel is offline', 'This channel is offline'];
+      const soons    = ['SOON', '••••', 'OFFLINE', 'OFFLINE'];
+      const chLabels = ['CH 01 · SOLBOARD', 'CH 02 · STATIC', 'CH 03 · — — —', 'CH 04 · — — —'];
+      function flicker() {
+        tvScreen.style.transition = 'filter 0.1s';
+        tvScreen.style.filter = 'brightness(1.6) contrast(1.3)';
+        setTimeout(() => { tvScreen.style.filter = 'brightness(0.6)'; }, 70);
+        setTimeout(() => { tvScreen.style.filter = ''; }, 140);
+      }
+      tvScreen.addEventListener('click', flicker);
+      channels.forEach((btn, i) => {
+        btn.onclick = () => {
+          channels.forEach(b => b.classList.remove('live'));
+          btn.classList.add('live');
+          flicker();
+          overlay.querySelector('.tv-soon').textContent = soons[i];
+          overlay.querySelector('.tv-caption').textContent = captions[i];
+          overlay.querySelector('.tv-ch').textContent = chLabels[i];
+        };
+      });
+
+      // Animated noise on the TV screen
+      const noiseCanvas = overlay.querySelector('#tv-noise');
+      const nctx = noiseCanvas.getContext('2d');
+      function resizeNoise() {
+        const r = noiseCanvas.getBoundingClientRect();
+        noiseCanvas.width = Math.max(160, Math.round(r.width / 3));
+        noiseCanvas.height = Math.max(100, Math.round(r.height / 3));
+      }
+      resizeNoise();
+      window.addEventListener('resize', resizeNoise);
+      let noiseRaf;
+      function drawNoise() {
+        const img = nctx.createImageData(noiseCanvas.width, noiseCanvas.height);
+        const data = img.data;
+        for (let i = 0; i < data.length; i += 4) {
+          const v = Math.random() * 255;
+          data[i] = v; data[i+1] = v; data[i+2] = v; data[i+3] = 255;
+        }
+        nctx.putImageData(img, 0, 0);
+        noiseRaf = setTimeout(() => requestAnimationFrame(drawNoise), 60); // ~16fps is enough
+      }
+      drawNoise();
+
+      // Mouse tilt the content like a CRT viewing angle
+      tvScreen.addEventListener('mousemove', (e) => {
+        const r = tvScreen.getBoundingClientRect();
+        const dx = (e.clientX - r.left) / r.width - 0.5;
+        const dy = (e.clientY - r.top) / r.height - 0.5;
+        tvContent.style.transform = `translate(${dx * 14}px, ${dy * 8}px) perspective(600px) rotateY(${dx * 6}deg) rotateX(${-dy * 4}deg)`;
+      });
+      tvScreen.addEventListener('mouseleave', () => { tvContent.style.transform = ''; });
+
+      function close() {
+        clearTimeout(noiseRaf);
+        overlay.remove();
+      }
+      overlay.querySelector('.close-x').onclick = close;
+      overlay.onclick = (e) => { if (e.target === overlay) close(); };
+      document.addEventListener('keydown', function esc(e) {
+        if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc); }
+      });
+    }
+
+    document.getElementById('stageBtn').onclick = openStage;
+
+    // ============================================================
+    // LIVE CHAT — Supabase-backed when configured, mock when not
+    // ============================================================
+    const CHAT_LIMIT = 80;       // keep last N messages in view
+    const MSG_MAX = 280;
+    const mockChat = [];
+
+    function chatRowToMsg(r) {
+      return { id: r.id, wallet: r.wallet, message: r.message, ts: r.created_at ? Date.parse(r.created_at) : Date.now() };
+    }
+
+    function renderChat(messages) {
+      const box = document.getElementById('chatMessages');
+      const count = document.getElementById('chatCount');
+      if (!messages.length) {
+        box.innerHTML = `<div class="chat-empty">No messages yet — be the first to ping the room 👋</div>`;
+        count.textContent = '0';
+        return;
+      }
+      const me = walletAddress;
+      box.innerHTML = messages.map(m => {
+        const mine = me && m.wallet === me;
+        const ago = timeAgo(m.ts);
+        return `
+          <div class="chat-msg ${mine ? 'mine' : ''}">
+            <div class="head">
+              <span class="who">${shortAddr(m.wallet)}${mine ? ' · you' : ''}</span>
+              <span class="when">${ago}</span>
+            </div>
+            <div class="body">${escapeHtml(m.message)}</div>
+          </div>
+        `;
+      }).join('');
+      count.textContent = messages.length.toLocaleString();
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function timeAgo(ts) {
+      const s = Math.max(1, Math.round((Date.now() - ts) / 1000));
+      if (s < 60) return s + 's ago';
+      const m = Math.round(s / 60);
+      if (m < 60) return m + 'm ago';
+      const h = Math.round(m / 60);
+      if (h < 24) return h + 'h ago';
+      return Math.round(h / 24) + 'd ago';
+    }
+
+    async function loadChat() {
+      if (!supa) {
+        renderChat(mockChat);
+        return;
+      }
+      try {
+        const { data, error } = await supa
+          .from('chat_messages')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(CHAT_LIMIT);
+        if (error) throw error;
+        const msgs = (data || []).map(chatRowToMsg).reverse();
+        renderChat(msgs);
+      } catch (e) {
+        console.warn('Chat load failed', e);
+        renderChat([]);
+      }
+    }
+
+    function subscribeChatRealtime() {
+      if (!supa) return;
+      supa.channel('solboard-chat')
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, () => {
+          loadChat();
+        })
+        .subscribe();
+    }
+
+    async function sendChat(text) {
+      if (!walletAddress) { toast('Connect wallet to chat', 'error'); return; }
+      if (!text) return;
+      if (text.length > MSG_MAX) { toast('Message too long', 'error'); return; }
+      if (supa) {
+        const { error } = await supa.from('chat_messages').insert({ wallet: walletAddress, message: text });
+        if (error) { toast('Send failed: ' + error.message, 'error'); return; }
+      } else {
+        mockChat.push({ id: 'm' + Date.now(), wallet: walletAddress, message: text, ts: Date.now() });
+        if (mockChat.length > CHAT_LIMIT) mockChat.shift();
+        renderChat(mockChat);
+      }
+    }
+
+    function refreshChatLock() {
+      const locked = document.getElementById('chatLocked');
+      const form = document.getElementById('chatForm');
+      const meter = document.getElementById('chatMeter');
+      if (walletAddress) {
+        locked.style.display = 'none';
+        form.style.display = 'flex';
+        meter.style.display = 'block';
+      } else {
+        locked.style.display = 'block';
+        form.style.display = 'none';
+        meter.style.display = 'none';
+      }
+    }
+
+    function initChat() {
+      const form = document.getElementById('chatForm');
+      const input = document.getElementById('chatInput');
+      const meter = document.getElementById('chatMeter');
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) return;
+        const btn = document.getElementById('chatSend');
+        btn.disabled = true;
+        try {
+          await sendChat(text);
+          input.value = '';
+          meter.textContent = '0/' + MSG_MAX;
+          meter.classList.remove('over');
+        } finally {
+          btn.disabled = false;
+        }
+      };
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          form.requestSubmit();
+        }
+      };
+      input.oninput = () => {
+        const n = input.value.length;
+        meter.textContent = n + '/' + MSG_MAX;
+        meter.classList.toggle('over', n > MSG_MAX);
+      };
+      // Tick UI every 30s so "Xs ago" updates
+      setInterval(() => {
+        if (supa) loadChat();
+        else renderChat(mockChat);
+      }, 30000);
+    }
+
+    // ============================================================
+    // BOOT
+    // ============================================================
+    window.addEventListener('resize', setupCanvas);
+    initBackground();
+    setupCanvas();
+    document.getElementById('zoomReset').click();
+    loadTiles();
+    subscribeRealtime();
+    renderEmptyState();
+    initChat();
+    refreshChatLock();
+    loadChat();
+    subscribeChatRealtime();
+  })();
+  </script>
+</body>
+</html>
